@@ -1,9 +1,9 @@
-module tests.packages.symbols
+module music
 
 // The words under a score of the `music` package, and the names of chords over it.
-import tests.engine.assertNear
 import texish.lang.Value
 import texish.layout.PictureOp
+import texish.testing.{assertNear, Label, labelsIn, opsOf, using}
 
 private middle(label: Label) -> real = label.x + label.box.width / 2.0
 

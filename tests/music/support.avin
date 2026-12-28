@@ -1,15 +1,18 @@
-module tests.packages.symbols
+module music
 
 // What the tests of the `music` package look at: the glyphs, the rules and the text of a score.
 //
 // The scores here have the setting musicgap at 8: the lines of the staff are 8 apart, the lowest at 30 and the highest at
 // 62, so that a step of the scale is 4. A quarter note without words or chords is 22 from the next. Every glyph is 6 wide, 8 above its
 // point and 2 below it.
-import tests.engine.FixedFonts
 import texish.engine.FontChoice
 import texish.font.Typefaces
 import texish.lang.{Outcome, TexishError}
 import texish.layout.{Box, Content, Font, GlyphExtents, PictureOp}
+
+import texish.testing.{
+  firstPicture, FixedFonts, labelsIn, opsOf, picturesOf, Point, Stamp, stampsIn, using
+}
 
 // The code points of the music font's glyphs.
 val wholeHead = 0xe0a2

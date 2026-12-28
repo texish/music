@@ -1,8 +1,8 @@
-module tests.packages.symbols
+module music
 
 // A score of the `music` package too long for one line, which is broken at its bars.
-import tests.engine.assertNear
 import texish.layout.Box
+import texish.testing.{assertNear, attempted, firstPicture, labelsIn, opsOf, stampsIn, using}
 
 // Eight bars of four notes.
 private val eightBars = Vector.fill(8, "c d e f").mkString(" | ") + " |."

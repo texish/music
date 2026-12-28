@@ -1,10 +1,12 @@
-module tests.packages.symbols
+module music
 
 // A score of the `music` package: the staff, the notes and the signs on it.
-import tests.engine.assertNear
-import tests.typeset.start
 import texish.assets.DirectoryAssets
 import texish.layout.{Box, GlyphExtents, PictureOp}
+
+import texish.testing.{
+  assertNear, attempted, firstPicture, labelsIn, opsOf, Point, stampOf, stampsIn, start, using
+}
 
 @test("a staff is five lines")
 staff()

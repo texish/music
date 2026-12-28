@@ -6,6 +6,12 @@ The package `music` sets staff notation: a melody, with words under it and chord
 \use{music}
 ```
 
+It comes with texish. A project with a manifest names it, with the version that it is set with:
+
+```sh
+texish add music
+```
+
 ## Example
 
 ```texish

@@ -1,10 +1,10 @@
-module tests.packages.symbols
+module music
 
 // The beams, stems, flags and rests of a score, and the room its notes and its signs take, by the rules of engraving.
 //
 // The middle line of the staff is at 46, a staff space is 8, and a head is 6 wide.
-import tests.engine.assertNear
 import texish.layout.PictureOp
+import texish.testing.{assertNear, attempted, labelsIn, opsOf, stampsIn, using}
 
 private val middleLine = 46.0
 private val space = 8.0
