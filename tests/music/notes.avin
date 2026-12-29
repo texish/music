@@ -1,11 +1,11 @@
 module music
 
 // A score of the `music` package: the staff, the notes and the signs on it.
-import texish.assets.DirectoryAssets
 import texish.layout.{Box, GlyphExtents, PictureOp}
 
 import texish.testing.{
-  assertNear, attempted, firstPicture, labelsIn, opsOf, Point, stampOf, stampsIn, start, using
+  PackageFiles, assertNear, attempted, firstPicture, labelsIn, opsOf, Point, stampOf, stampsIn,
+  start, using
 }
 
 @test("a staff is five lines")
@@ -216,7 +216,7 @@ hairpinEnds()
 
 @test("a score with nothing in it is an error that names the command")
 emptyScore()
-  val done = start(DirectoryAssets(installed = ["."]))
+  val done = start(PackageFiles())
   done.read(raw"\use{music}\score{}")
   assertEq(done.failure.0, raw"\score: there are no notes in it")
 
