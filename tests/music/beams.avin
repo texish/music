@@ -247,7 +247,7 @@ accidentalAfterBar()
 @test("the time is a space clear of the key, and the first note one and a half clear of the time")
 signsApart()
   for (key, sign) in [("D", sharpSign), ("Eb", flatSign), ("C#", sharpSign)]
-    val drawn = musicIn(s"\\score key:{$key} time:3/4 {c d}")
+    val drawn = musicIn(s"\\score[key=$key, time=3/4]{c d}")
     val signs = stamped(drawn, sign)
     val figure = timeFigures(drawn)(0)
     assertNear(figure.x - 3.0 - (signs.last.x + 6.0), space, 0.001)
@@ -256,7 +256,7 @@ signsApart()
 @test("a key is given by its name, major or minor")
 keyNames()
   signs(key: string) -> (int, int) =
-    val drawn = musicIn(s"\\score key:{$key} {c}")
+    val drawn = musicIn(s"\\score[key=$key]{c}")
     (stamped(drawn, sharpSign).length, stamped(drawn, flatSign).length)
   for (key, count) in [
     ("C", (0, 0)),
@@ -277,20 +277,20 @@ keyNames()
 @test("the signs of a key are in the places of the tenor clef under it")
 tenorKeys()
   places(key: string, sign: int) -> Vector[real] =
-    stamped(musicIn(s"\\score clef:tenor key:{$key} {c}"), sign).map(_.y)
+    stamped(musicIn(s"\\score[clef=tenor, key=$key]{c}"), sign).map(_.y)
   assertEq(places("D", sharpSign), [38.0, 54.0])
   assertEq(places("Bb", flatSign), [50.0, 62.0])
 
 @test("the time can be the sign of common or of cut time, on the middle line")
 timeSigns()
   for (time, sign) in [("C", commonTime), ("C|", cutTime)]
-    val drawn = musicIn(s"\\score time:{$time} {c d}")
+    val drawn = musicIn(s"\\score[time=$time]{c d}")
     assertEq(stamped(drawn, sign).map(_.y), [middleLine])
     assertEq(timeFigures(drawn), [])
 
 @test("a time of two figures over one has them all, the two rows about one middle")
 wideTime()
-  val figures = timeFigures(musicIn(raw"\score time:12/8 {c}"))
+  val figures = timeFigures(musicIn(raw"\score[time=12/8]{c}"))
   assertEq(figures.map(_.code - timeZero).toSet, Set(1, 2, 8))
   val over = figures.filter(_.y > middleLine).map(_.x)
   assertNear(over.sum / 2.0, figures.find(_.y < middleLine).get.x, 0.001)
@@ -317,7 +317,7 @@ signMistakes()
 // ---- The length of a bar
 
 private barWarnings(time: string, notes: string) -> Vector[string] =
-  using("music", s"\\score time:{$time} {$notes}").warnings
+  using("music", s"\\score[time=$time]{$notes}").warnings
 
 private assertBar(time: string, notes: string, bar: int, length: string)
   val found = barWarnings(time, notes)
@@ -335,14 +335,14 @@ wrongBars()
 
 @test("the warning of a bar is at its first note, wherever the score ends")
 placeOfWrongBar()
-  val score = "\\score time:3/4 {\n  c4 d e |\n  f g |\n  a b c' | c\n  d |\n  c d e |.\n}"
+  val score = "\\score[time=3/4]{\n  c4 d e |\n  f g |\n  a b c' | c\n  d |\n  c d e |.\n}"
   val found = using("music", score).warnings
   assertEq(found.length, 2, s"$found")
   val lines = found.map(_.split(" at line ").last.toInt)
   assertEq(lines.map(_ - lines(0)), [0, 1])
   assertEq(found.map(_ contains raw"\score: bar 2 lasts 2/4"), [true, false])
   // the notes of a macro are not written where the score is: it is said at the command
-  val made = using("music", "\\def tune {c4 d e | f g |}\n\\score time:3/4 {\\tune}\n\n").warnings
+  val made = using("music", "\\newcommand{\\tune}{c4 d e | f g |}\n\\score[time=3/4]{\\tune}\n\n").warnings
   assertEq(made.length, 1)
   assert(made(0) contains raw"\score: bar 2 lasts 2/4", made(0))
 
@@ -377,11 +377,11 @@ barsOverRepeats()
 wordsUnderLowNotes()
   // how far the words are below the lowest line of the staff
   drop(notes: string) -> real =
-    val drawn = musicIn(s"\\score lyrics:{Din don} {$notes}")
+    val drawn = musicIn(s"\\score[lyrics=Din don]{$notes}")
     levelLines(drawn).filter(_.from.0 == 0.0).map(_.from.1).min - labelsIn(drawn)(0).y
   assertNear(drop("e g"), 26.0, 0.001)
   assertNear(drop("c g"), 26.0, 0.001)
-  val drawn = musicIn(raw"\score lyrics:{Din don} {c g,2}")
+  val drawn = musicIn(raw"\score[lyrics=Din don]{c g,2}")
   val lowest = heads(drawn).map(_.y).min - space / 2.0
   // the words are 10pt, and their letters 0.8 of that high
   assertNear(lowest - (labelsIn(drawn)(0).y + 0.8 * 10.0), space / 2.0, 0.001)

@@ -16,9 +16,9 @@ texish add music
 ## Example
 
 ```texish
-\use{music}
+\usepackage{music}
 
-\score key:G time:3/4 lyrics:{A -- maz -- ing _ grace, how sweet the sound} {
+\score[key=G, time=3/4, lyrics={A -- maz -- ing _ grace, how sweet the sound}]{
   d4 | "G" g2 ( [ b8 g8 ] ) | "G7" b2 a4 | "C" g2 e4 | "G" d2. ||
 }
 ```
@@ -76,7 +76,7 @@ These stand between the notes, each parted by spaces:
 | `> c d e =` | a diminuendo |
 
 ```texish
-\score time:C clef:bass {
+\score[time=C, clef=bass]{
   !p < c,4 e,4 g,4 c4 = | !f [ e8! d8! ] c4> r4 g,4- | g,2 c,2; ||
 }
 ```
@@ -91,7 +91,7 @@ Syllables are parted by spaces, and the notes take them in order. Rests take non
 | `_` | the syllable before it is held over one note more |
 
 ```texish
-\score time:4/4 lyrics:{I have de -- cid -- ed} {g4 a4 b4 c'4 | d'2 g2 ||}
+\score[time=4/4, lyrics=I have de -- cid -- ed]{g4 a4 b4 c'4 | d'2 g2 ||}
 ```
 
 ## Chord names
@@ -105,12 +105,12 @@ For a guitar, a box can stand in place of each name, with the name over it. The 
 [chords](https://github.com/texish/chords), which the document loads too, and a project adds with `texish add chords`.
 
 ```texish
-\use{music}
-\use{chords}
-\chordshape fingers:{. . 2 1 3 .} {A}{x 0 2 2 2 0}
-\chordshape fingers:{. 2 3 1 . .} {E}{0 2 2 1 0 0}
+\usepackage{music}
+\usepackage{chords}
+\chordshape[fingers=. . 2 1 3 .]{A}{x 0 2 2 2 0}
+\chordshape[fingers=. 2 3 1 . .]{E}{0 2 2 1 0 0}
 
-\score chordboxes:on key:A time:4/4 lyrics:{Noth -- ing but the blood of Je -- sus.} {
+\score[chordboxes=on, key=A, time=4/4, lyrics=Noth -- ing but the blood of Je -- sus.]{
   "A" [ a8 a8 a8 b8 ] c'4 c'4 | "E" b2 "A" a2 ||
 }
 ```
@@ -121,10 +121,10 @@ one that is not played.
 
 | Written | What it does |
 |---|---|
-| `\score chordboxes:on {…}` | boxes in this score; `off` for the names, where the setting asks for boxes |
+| `\score[chordboxes=on]{…}` | boxes in this score; `off` for the names, where the setting asks for boxes |
 | `\set musicchordboxes {on}` | boxes in all scores from here on |
 | `\chordshape{N.C.}{}` | a name without frets stands alone |
-| `\chordbox{A}`, `\chordbox scale:0.8 {A}` | the box of a chord that has a shape, in the text |
+| `\chordbox{A}`, `\chordbox[scale=0.8]{A}` | the box of a chord that has a shape, in the text |
 
 A box begins at the left edge of its note, as a name does. Notes and barlines move where two boxes would touch.
 
@@ -133,7 +133,7 @@ A box begins at the left edge of its note, as a name does. Notes and barlines mo
 `strums:` is a row of strums over the staff. It has a rhythm of its own, for the hand goes on while a note is held.
 
 ```texish
-\score time:4/4 strums:{d4 d4 d8 u8 d4} {g2 b2 | a1 ||}
+\score[time=4/4, strums=d4 d4 d8 u8 d4]{g2 b2 | a1 ||}
 ```
 
 | Written | What it is |
@@ -156,12 +156,12 @@ Bars are parted by `|`. **When the notes have more bars, the strums begin again*
 | `strums:{d1 \| d1 \| d1 \| d2 d2}` | one in each of three bars, and two in the fourth |
 
 ```texish
-\use{music}
-\use{chords}
+\usepackage{music}
+\usepackage{chords}
 \chordshape{A}{x 0 2 2 2 0}
 \chordshape{E}{0 2 2 1 0 0}
 
-\score key:A time:4/4 strums:{b d d d | b d b d} {"A" c'4 e'4 c'2 | "E" b2 "A" a2 ||}
+\score[key=A, time=4/4, strums=b d d d | b d b d]{"A" c'4 e'4 c'2 | "E" b2 "A" a2 ||}
 ```
 
 A strum that comes while a note is held stands between that note and the next, as far along as the time goes. Where the
@@ -170,8 +170,8 @@ a first bar of strums that is as short as the upbeat stands over it.
 
 ## Settings
 
-Set them after `\use{music}` and before `\score`. A length in `em` goes by the type of the text, and a bare number is points.
-Set a number or a word with `\set`, a length in `em` or a style with `\def`.
+Set them after `\usepackage{music}` and before `\score`. A length in `em` goes by the type of the text, and a bare number is points.
+Set a number or a word with `\set`, a length in `em` or a style with `\newcommand`.
 
 | Name | What it is | Default |
 |---|---|---|
@@ -201,7 +201,7 @@ Of the chord boxes. The rest of a box goes by [the settings of chords](https://g
 |---|---|---|
 | `musicchordboxes` | `on` for boxes in every score that does not say otherwise | `off` |
 | `musicchordboxscale` | the size of a box, as a part of one by `\chord` | `0.5` |
-| `musicchordboxstyle` | style of the name over a box. Its size is not that of the box: `\addto musicchordboxstyle {\fontsize{1.3em}}` makes the names alone larger | `musicchordstyle`, 1.1em |
+| `musicchordboxstyle` | style of the name over a box. Its size is not that of the box: `\addto\musicchordboxstyle{\fontsize{1.3em}}` makes the names alone larger | `musicchordstyle`, 1.1em |
 | `musicchordboxfrets` | how many frets are drawn, where a chord does not need more | `3` |
 | `musicchordboxgap` | the least space between two boxes | `0.6em` |
 
@@ -239,7 +239,7 @@ A note in a beam that is no eighth. It needs its length, `[ c8 d8 ]`:
 A key with a `#` that has no braces:
 
 ```texish error
-\score key:F# {f4 g4}
+\score[key=F#]{f4 g4}
 ```
 
 ```text
@@ -249,7 +249,7 @@ A key with a `#` that has no braces:
 More syllables than notes:
 
 ```texish error
-\score lyrics:{one two three} {c4 d4}
+\score[lyrics=one two three]{c4 d4}
 ```
 
 ```text
@@ -269,9 +269,9 @@ A tie to another pitch. For a slur write `( c4 d4 )`:
 A chord that is to have a box, and has no shape. Its name stands alone:
 
 ```texish error
-\use{music}
-\use{chords}
-\score chordboxes:on {"D" d4 f4}
+\usepackage{music}
+\usepackage{chords}
+\score[chordboxes=on]{"D" d4 f4}
 ```
 
 ```text
@@ -281,7 +281,7 @@ A chord that is to have a box, and has no shape. Its name stands alone:
 Boxes without the package that draws them:
 
 ```texish error
-\score chordboxes:on {"D" d4 f4}
+\score[chordboxes=on]{"D" d4 f4}
 ```
 
 ```text
@@ -291,7 +291,7 @@ Boxes without the package that draws them:
 A bar of strums that is not as long as the time, or without a time as the bar of the notes under it:
 
 ```texish error
-\score time:3/4 strums:{d1} {g4 a4 b4 ||}
+\score[time=3/4, strums=d1]{g4 a4 b4 ||}
 ```
 
 ```text
@@ -301,7 +301,7 @@ A bar of strums that is not as long as the time, or without a time as the bar of
 A bass note whose string is not known. Write `5b4`, or give the chord a shape:
 
 ```texish error
-\score strums:{b4 d4} {"A" a2}
+\score[strums=b4 d4]{"A" a2}
 ```
 
 ```text

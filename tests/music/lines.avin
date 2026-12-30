@@ -9,7 +9,7 @@ private val eightBars = Vector.fill(8, "c d e f").mkString(" | ") + " |."
 
 // The lines a score is set in, 300 wide and in four-four time.
 private linesOf(notes: string, options: string = "", width: int = 300) -> Vector[Box] =
-  scoreBoxes(s"\\set musicwidth {$width}\\score time:4/4 $options {$notes}")
+  scoreBoxes(s"\\set musicwidth {$width}\\score[time=4/4] $options {$notes}")
 
 @test("a long score is broken at its bars into lines of the whole width")
 brokenScore()
@@ -53,16 +53,16 @@ shortScore()
 
 @test("width: is how wide the lines of a score are, and a score of one line is spread to it")
 widthOption()
-  val one = scoreBoxes(raw"\score width:250 {c d e f |.}")
+  val one = scoreBoxes(raw"\score[width=250]{c d e f |.}")
   assertEq(one.length, 1)
   assertNear(one(0).width, 250.0, 0.001)
-  val several = scoreBoxes(s"\\score width:200 {$eightBars}")
+  val several = scoreBoxes(s"\\score[width=200]{$eightBars}")
   assert(several.length > 2)
   for line in several.init do assertNear(line.width, 200.0, 0.001)
 
 @test("a line too wide for its bars to be parted is warned of, with its width and the room")
 tooWide()
-  val done = using("music", raw"\set musicgap {8}\score width:100 {c d e f g a b c' |.}")
+  val done = using("music", raw"\set musicgap {8}\score[width=100]{c d e f g a b c' |.}")
   assertEq(done.warnings.length, 1)
   assert(done.warnings(0) contains raw"\score: a line of it is ", done.warnings(0))
   assert(
@@ -74,7 +74,7 @@ tooWide()
     val narrow =
       using(
         "music",
-        raw"\set hsize {100pt}\set musicgap {8}\score width:100 "
+        raw"\set hsize {100pt}\set musicgap {8}\score[width=100] "
           + scale
           + raw"{c d e f g a b c' |.}",
       )
@@ -91,7 +91,7 @@ scaleOption()
   for (small, plain) in measured("scale:0.5").zip(measured("")) do
     assertNear(small, plain / 2.0, 0.001)
   assertEq(
-    attempted("music", raw"\score scale:0 {c}").failure.0,
+    attempted("music", raw"\score[scale=0]{c}").failure.0,
     raw"\score: scale: is more than 0, not 0",
   )
 
@@ -106,7 +106,7 @@ staffGoesByText()
 @test("a clef or a dynamic there is not is an error that names those there are")
 optionMistakes()
   assertEq(
-    attempted("music", raw"\score clef:soprano {c}").failure.0,
+    attempted("music", raw"\score[clef=soprano]{c}").failure.0,
     raw"\score: there is no clef 'soprano'; there are treble, bass, alto, tenor",
   )
   assertEq(
