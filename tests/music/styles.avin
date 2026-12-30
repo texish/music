@@ -76,6 +76,7 @@ signStyle()
     chordNames(musicIn(settings + "\\score{\"Bb\" c}", ScoreFonts()))(0)
   bold(pieces: Vector[Piece]) -> Vector[bool] = pieces.map(_.font.emboldenWidth > 0.0)
   assertEq(bold(names("")), [true, true])
-  val light = raw"\renewcommand{\musicchordsignstyle}{\font {\musicfont} {0.95em} regular}"
+  val light =
+    raw"\renewcommand{\musicchordsignstyle}{\normalfont\fontspec{\musicfont}\fontsize{0.95em}}"
   assertEq(bold(names(light)), [true, false])
   assertEq(names(light).map(_.font.size), names("").map(_.font.size))

@@ -5,16 +5,16 @@
 //       d4 | "G" g2 ( [ b8 g8 ] ) | "G7" b2 a4 | "C" g2 e4 | "G" d2. ||
 //     }
 //
-// What is said of a score as a whole stands before its notes, each where it is needed:
+// What is said of a score as a whole stands in brackets before its notes, each where it is needed:
 //
-//     key:Bb           the key, by its name, a minor one as Am; one with a # stands in braces, key:{F#m}
-//     time:3/4         the time, as a fraction, or C or C| for the signs of common and cut time
-//     clef:bass        the clef: treble, bass, alto or tenor
-//     lyrics:{…}       the words, a syllable for each note
-//     width:300        how wide the score is; without it, as wide as its notes, and no wider than the line
-//     scale:0.8        all of it smaller, words too
-//     chordboxes:on    a box for each chord, which shows where the fingers go
-//     strums:{…}       a row of strums for the guitar, in a rhythm of its own
+//     key=Bb           the key, by its name, a minor one as Am or F#m
+//     time=3/4         the time, as a fraction, or C or C| for the signs of common and cut time
+//     clef=bass        the clef: treble, bass, alto or tenor
+//     lyrics=…         the words, a syllable for each note
+//     width=300        how wide the score is; without it, as wide as its notes, and no wider than the line
+//     scale=0.8        all of it smaller, words too
+//     chordboxes       a box for each chord, which shows where the fingers go
+//     strums=…         a row of strums for the guitar, in a rhythm of its own
 //
 // The notes are a list, parted by spaces: {c d e f g a b c'}, {e4 d4 c4 d4 | e4 e4 e2}. A score too long for a line is
 // broken at its barlines, and goes on under it.
@@ -64,27 +64,27 @@
 // chord, its note is moved along to make that room. Otherwise the room after a note goes by its length: musicnote after
 // a quarter, musicspacing times as much after a half and so on, and more where a flag, a dot or an accidental needs it.
 //
-// Chord boxes, for the guitar, take the place of the names where a score asks for them with chordboxes:on, or all scores do
-// with \set musicchordboxes {on}. They are drawn by the package chords, which the document loads too. Each chord is given its
+// Chord boxes, for the guitar, take the place of the names where a score asks for them with chordboxes, or all scores do with
+// \set musicchordboxes {true}. They are drawn by the package chords, which the document loads too. Each chord is given its
 // shape once, before the scores, as \chord takes it:
 //
 //     \usepackage{music}
 //     \usepackage{chords}
 //     \chordshape[fingers=. . 2 1 3 .]{A}{x 0 2 2 2 0}
 //     \chordshape[fingers=. 2 3 1 . .]{E}{0 2 2 1 0 0}
-//     \score[chordboxes=on, time=4/4, strums=d1]{"A" a4 a4 a4 b4 | "E" b2 "A" a2 ||}
+//     \score[chordboxes, time=4/4, strums=d1]{"A" a4 a4 a4 b4 | "E" b2 "A" a2 ||}
 //
 // \chordbox{A} sets the box of such a chord in the text, and \chordshape{N.C.}{} is a name that has no box.
 //
-// strums: is a row of strums over the staff, in a rhythm of its own. A strum is a letter and a length, which is written as
+// strums is a row of strums over the staff, in a rhythm of its own. A strum is a letter and a length, which is written as
 // that of a note:
 //   - d        a stroke down, from the thickest string to the thinnest, toward the floor: an arrow that points down
 //   - u        a stroke up: an arrow that points up
 //   - b        a bass note: the number of its string in a ring, 1 for the thinnest. The string stands before the letter, as
 //              in 5b4; without it, it is the lowest that the chord there sounds, by its \chordshape
 //   - r        no strum
-// The bars are parted by |, and begin again when the notes have more: strums:{d1} is one strum in every bar, strums:{d d d d}
-// one on every beat, strums:{b4 d4 d4} a bass note and two strums. After an upbeat they begin with the first whole bar,
+// The bars are parted by |, and begin again when the notes have more: strums=d1 is one strum in every bar, strums=d d d d
+// one on every beat, strums=b4 d4 d4 a bass note and two strums. After an upbeat they begin with the first whole bar,
 // unless their own first bar is as short as the upbeat. A strum that comes while a note is held stands between that note and
 // the next, as far along as the time goes, and the notes move apart where the strums need it. A bar of strums that does
 // not last as long as that of the notes gives a warning.
@@ -126,15 +126,13 @@
 // The mistakes of a dynamic and of the options, and the warning of a bar that does not fill its time.
 \newcommand{\musicNoDynamic}[tok]{\error{\textbackslash{}score: '\tok' is no dynamic: after its ! come the letters p, m, f, s, r, z or n, as in !mf}}
 \newcommand{\musicNoKey}{\error{\textbackslash{}score: there is no key '\msKeyGiven'; a key is named as C, F# or Bb, and a minor one as Am, F#m or Bbm}}
-\newcommand{\musicBareSharp}{\error{\textbackslash{}score: a key with a # in its name stands in braces, as in key:\{\msKeyGiven#\}}}
 \newcommand{\musicNoTime}{\error{\textbackslash{}score: '\msTimeGiven' is no time; it is a fraction, as 3/4, or C or C|}}
 \newcommand{\musicNoClef}{\error{\textbackslash{}score: there is no clef '\msClef'; there are treble, bass, alto, tenor}}
-\newcommand{\musicNoScale}{\error{\textbackslash{}score: scale: is more than 0, not \the{msScale}}}
+\newcommand{\musicNoScale}{\error{\textbackslash{}score: scale is more than 0, not \the{msScale}}}
 \newcommand{\musicBarWrong}[bar, has]{\musicSayAtBar{\textbackslash{}score: bar \bar lasts \has, and the time is \msTimeGiven}}
 
 // The mistakes of chord boxes. A chord without a shape has its name alone, and a warning.
-\newcommand{\musicNoBoxes}{\error{\textbackslash{}score: chordboxes: is on or off, not '\msBoxes'}}
-\newcommand{\musicNoChords}[command]{\error{\textbackslash{}\command: the package chords draws the boxes of chords, and it is not loaded: write \textbackslash{}use\{chords\}}}
+\newcommand{\musicNoChords}[command]{\error{\textbackslash{}\command: the package chords draws the boxes of chords, and it is not loaded: write \textbackslash{}usepackage\{chords\}}}
 \newcommand{\musicNoShape}[name]{\warning{\textbackslash{}score: the chord '\name' has no shape, and its name stands without a box; say before the score which frets it has: \textbackslash{}chordshape\{\name\}\{…\}}}
 \newcommand{\musicNoBoxShape}[name]{\error{\textbackslash{}chordbox: the chord '\name' has no shape; say first which frets it has: \textbackslash{}chordshape\{\name\}\{…\}}}
 
@@ -159,48 +157,48 @@
 // musicgap go by it, so that a score is made larger or smaller by that alone, until they are set themselves:
 // \set musicnote {22}.
 // A staff in text of 10pt is so 7 mm high, a common size of printed music.
-\newcommand{\musicgap}{0.5em}      // from one staff line to the next: the staff space, which everything goes by
-\newcommand{\musicnote}{\the{2.75 * musicgap}}  // from a quarter note to the next note
-\set musicspacing {1.4}    // how much more a note of twice the length has, and one of half the length less; 1 for none
-\newcommand{\musicleft}{\the{5 * musicgap}}  // x of the first note, where there is nothing but the clef before it
-\newcommand{\musicpad}{\the{3.75 * musicgap}}  // the room above and below the staff, more where the notes need it
-\newcommand{\musiccolor}{\drawingcolor}  // the ink of the whole score, its words too
-\set musicfont {bravura}   // the SMuFL music font that the signs are from
-\newcommand{\musiclyricgap}{0.55em}  // the least white space between two syllables
+\newcommand{\musicgap}{0.5em}                        // from one staff line to the next: the staff space, which everything goes by
+\newcommand{\musicnote}{\the{2.75 * musicgap}}       // from a quarter note to the next note
+\set musicspacing {1.4}                              // how much more a note of twice the length has, and one of half the length less; 1 for none
+\newcommand{\musicleft}{\the{5 * musicgap}}          // x of the first note, where there is nothing but the clef before it
+\newcommand{\musicpad}{\the{3.75 * musicgap}}        // the room above and below the staff, more where the notes need it
+\newcommand{\musiccolor}{\drawingcolor}              // the ink of the whole score, its words too
+\set musicfont {bravura}                             // the SMuFL music font that the signs are from
+\newcommand{\musiclyricgap}{0.55em}                  // the least white space between two syllables
 \newcommand{\musiclyricdrop}{\the{3.25 * musicgap}}  // from the lowest staff line down to the baseline of the words; low notes and slurs lower it
-\newcommand{\musicchordgap}{0.65em}  // the least white space between two chord names
-\set musicchordsupscale {0.7}  // a chord extension's size (the 7 of G7), as a fraction of the size of the name
-\set musicchordsupraise {0.4}  // how far an extension is raised, as a fraction of the size of the name
+\newcommand{\musicchordgap}{0.65em}                  // the least white space between two chord names
+\set musicchordsupscale {0.7}                        // a chord extension's size (the 7 of G7), as a fraction of the size of the name
+\set musicchordsupraise {0.4}                        // how far an extension is raised, as a fraction of the size of the name
 \newcommand{\musicchordrise}{\the{2.75 * musicgap}}  // from the highest staff line up to the baseline of the chord names; high notes raise it
-\newcommand{\musicwidth}{\the{hsize}}  // how wide a score may be; a longer one is broken into lines of just this width
-\newcommand{\musicsystemgap}{0.6em}  // the space between those lines, beyond that which is in them
+\newcommand{\musicwidth}{\the{hsize}}                // how wide a score may be; a longer one is broken into lines of just this width
+\newcommand{\musicsystemgap}{0.6em}                  // the space between those lines, beyond that which is in them
 
 // Of the chord boxes. What is not named here goes by the settings of the package chords, as chordstrings and chorddotsize.
-\set musicchordboxes {off}   // whether chords have boxes, where chordboxes: does not say
-\set musicchordboxscale {0.5}  // the size of a box, as a part of one by \chord in text of this size; its name has its own size
-\set musicchordboxfrets {3}  // how many frets are drawn, where a chord does not need more
+\set musicchordboxes {false}           // whether chords have boxes, where chordboxes does not say
+\set musicchordboxscale {0.5}          // the size of a box, as a part of one by \chord in text of this size; its name has its own size
+\set musicchordboxfrets {3}            // how many frets are drawn, where a chord does not need more
 \newcommand{\musicchordboxgap}{0.6em}  // the least white space between two boxes
 
 // Of the strums.
 \newcommand{\musicstrumheight}{\the{2.1 * musicgap}}  // how long an arrow is
-\newcommand{\musicstrumwidth}{\the{1.2 * musicgap}}  // how wide its head is
-\newcommand{\musicstrumrule}{\the{0.2 * musicgap}}  // the thickness of its lines
-\set musicstrumhead {open}   // its head: open, two strokes, or solid, a triangle
-\newcommand{\musicbasssize}{\the{2.4 * musicgap}}  // the ring around the string of a bass note, across
-\newcommand{\musicbassrule}{\the{0.16 * musicgap}}  // the thickness of that ring
-\newcommand{\musicstrumgap}{0.6em}  // the least white space between two strums
-\newcommand{\musicstrumrise}{\the{1.75 * musicgap}}  // from the highest staff line up to the foot of the strums; high notes raise it
-\newcommand{\musicstrumsep}{0.55em}  // from the strums up to the chord names or boxes
+\newcommand{\musicstrumwidth}{\the{1.2 * musicgap}}   // how wide its head is
+\newcommand{\musicstrumrule}{\the{0.2 * musicgap}}    // the thickness of its lines
+\set musicstrumhead {open}                            // its head: open, two strokes, or solid, a triangle
+\newcommand{\musicbasssize}{\the{2.4 * musicgap}}     // the ring around the string of a bass note, across
+\newcommand{\musicbassrule}{\the{0.16 * musicgap}}    // the thickness of that ring
+\newcommand{\musicstrumgap}{0.6em}                    // the least white space between two strums
+\newcommand{\musicstrumrise}{\the{1.75 * musicgap}}   // from the highest staff line up to the foot of the strums; high notes raise it
+\newcommand{\musicstrumsep}{0.55em}                   // from the strums up to the chord names or boxes
 
-// How the words are set, in the typeface around the score. \def a style to replace it, or add to it, as with
-// \addto musiclyricstyle {\itshape}; the room for the words follows their size. A flat or sharp in a chord name is a glyph
+// How the words are set, in the typeface around the score. Define a style again to replace it, or add to it, as with
+// \addto\musiclyricstyle{\itshape}; the room for the words follows their size. A flat or sharp in a chord name is a glyph
 // of the music font, at a part of the size of the letters beside it. The music font has one weight, which `bold` draws
-// heavier: names in a regular weight want \renewcommand{\musicchordsignstyle}{\font {\musicfont} {0.95em} regular} too.
-\newcommand{\musiclyricstyle}{\inplace\drawingstyle}            // the words under the staff
-\newcommand{\musicchordstyle}{\inplace\drawingstyle\bfseries}   // the chord names over it
-\newcommand{\musicchordsignstyle}{\font {\musicfont} {0.95em} bold}  // the flats and sharps in them
-\newcommand{\musicchordboxstyle}{\inplace\musicchordstyle\fontsize{1.1em}}  // the names over chord boxes, whose size is not that of the box
-\newcommand{\musicbassstyle}{\inplace\drawingstyle\fontsize{0.8em}\bfseries}  // the numbers of the strings of bass notes
+// heavier: names in a regular weight want \renewcommand{\musicchordsignstyle}{\normalfont\fontspec{\musicfont}\fontsize{0.95em}} too.
+\newcommand{\musiclyricstyle}{\inplace\drawingstyle}                                           // the words under the staff
+\newcommand{\musicchordstyle}{\inplace\drawingstyle\bfseries}                                  // the chord names over it
+\newcommand{\musicchordsignstyle}{\normalfont\fontspec{\musicfont}\fontsize{0.95em}\bfseries}  // the flats and sharps in them
+\newcommand{\musicchordboxstyle}{\inplace\musicchordstyle\fontsize{1.1em}}                     // the names over chord boxes, whose size is not that of the box
+\newcommand{\musicbassstyle}{\inplace\drawingstyle\fontsize{0.8em}\bfseries}                   // the numbers of the strings of bass notes
 
 // c d e f g a b -> 0..6, the diatonic step of each pitch class within an octave.
 \set musicLetters {\map{c 0 d 1 e 2 f 3 g 4 a 5 b 6}}
@@ -278,7 +276,7 @@
 // list left to right. The bottom staff line sits at y = musicpad; a pitch's vertical position is half the
 // staff space per diatonic step above it. The font size fs is four staff spaces, so a SMuFL glyph's own
 // units (where the staff space is a quarter of the em) come out one staff space = musicgap points.
-\newcommand{\score}[lyrics=, key=C, time=, clef=treble, width: value = "auto", scale: value = 1, chordboxes boxesAsked=, strums=, notes]{{
+\newcommand{\score}[lyrics=, key=C, time=, clef=treble, width: value = "auto", scale: value = 1, chordboxes: switch = musicchordboxes, strums=, notes]{{
   \set msList {\seq{\notes}}
   // Says what is wrong with the bar that is counted, at its first note in the document.
   \newcommand{\musicSayAtBar}[words]{\warningat{\notes}{brFrom}{\words}}
@@ -286,17 +284,13 @@
   \if {not given(msList)} \musicNoNotes \fi
   \set msLyrText {\lyrics}
   \set msKeyGiven = {trim(cat("", key))}
-  // Without braces an option ends before a #, which is then taken for the notes.
-  \if {head(msList) = "#"} \musicBareSharp \fi
   \set msTimeGiven = {trim(cat("", time))}
   \set msClef = {trim(cat("", clef))}
   \if {msClef not in \seq{treble bass alto tenor}} \musicNoClef \fi
   \set msScale = {scale}
   \if {msScale <= 0} \musicNoScale \fi
-  \set msBoxes = {trim(cat("", musicchordboxes))}
-  \if {given(boxesAsked)} \set msBoxes = {trim(cat("", boxesAsked))} \fi
-  \if {msBoxes not in \seq{on off}} \musicNoBoxes \fi
-  \if {msBoxes = "on" and musicChordsLoaded = 0} \musicNoChords{score} \fi
+  \set msBoxes = {chordboxes}
+  \if {msBoxes and musicChordsLoaded = 0} \musicNoChords{score} \fi
   \set msInk {\drawingInk{\musiccolor}}
   // The measures as bare numbers of points, from here on: the staff space first, which others go by.
   \set musicgap = {musicPoints(musicgap)}
@@ -469,7 +463,7 @@
   \musicSystem{1}
 }}
 
-// One line of a score as a box, scale: applied. It is centred by what is around it, as a word is.
+// One line of a score as a box, with its scale. It is centred by what is around it, as a word is.
 \newcommand{\musicBox}[body]{
   \leavevmode\hbox[reported=\syToldWide]{\if {msScale = 1}\body\else\scalebox{\msScale}{\body}\fi}}
 
@@ -881,7 +875,7 @@
 \newcommand{\musicChordDraw}{
   \fill{\msInk} \nostroke
   \musicChordParts{\msChordPend}
-  \if {msBoxes = "on"}
+  \if {msBoxes}
     \musicBoxSet{\msChordPend}
     \at[anchor=baseline]{\msX {msChordY + msChordHigh - msBoxTall}}{\copy msChordBox}
   \else
@@ -892,7 +886,7 @@
 // The width of a chord name as musicChordDraw sets it, into msChordWv.
 \newcommand{\musicChordMeasure}[s]{
   \musicChordParts{\s}
-  \if {msBoxes = "on"}
+  \if {msBoxes}
     \if {s not in musicShapes and s not in msUnshaped}
       \musicNoShape{\s}
       \global\mapset msUnshaped {\s} {1}
@@ -917,7 +911,7 @@
 \newcommand{\chordshape}[barre=, fingers=, name, frets]{
   \set shName = {trim(cat("", name))}
   \if {musicChordsLoaded = 1 and given(frets)}
-    \setbox msChordBox \hbox{\chord barre:{\barre} fingers:{\fingers} {\shName}{\frets}}
+    \setbox msChordBox \hbox{\chord[barre={\barre}, fingers={\fingers}]{\shName}{\frets}}
   \fi
   \keep\mapset musicShapes {\shName} {\map{frets {\frets} fingers {\fingers} barre {\barre}}}}
 
@@ -927,7 +921,7 @@
   \set shName = {trim(cat("", name))}
   \if {shName not in musicShapes} \musicNoBoxShape{\shName} \fi
   \set shape = {musicShapes[shName]}
-  \chord scale:{scale} barre:{\the{shape.barre}} fingers:{\the{shape.fingers}} {\shName}{\the{shape.frets}}}
+  \chord[scale=scale, barre={\the{shape.barre}}, fingers={\the{shape.fingers}}]{\shName}{\the{shape.frets}}}
 
 // The chord s, split by musicChordParts, into msChordBox: its box with the name over it, or the name alone. The name is set
 // as it is without boxes, but in musicchordboxstyle, and is not made smaller with the box; nor is the number of the first
@@ -943,7 +937,7 @@
     \newcommand{\chordcolor}{\msInk}
     \newcommand{\chordnamestyle}{\inplace\musicchordboxstyle\fontsize{1em / musicchordboxscale}}
     \addto\chordlabelstyle{\fontsize{0.75em / musicchordboxscale}}
-    \setbox msChordBox \hbox{\chord scale:{musicchordboxscale} barre:{\the{shape.barre}} fingers:{\the{shape.fingers}} {\musicBoxName}{\the{shape.frets}}}
+    \setbox msChordBox \hbox{\chord[scale=musicchordboxscale, barre={\the{shape.barre}}, fingers={\the{shape.fingers}}]{\musicBoxName}{\the{shape.frets}}}
   \else
     \setbox msChordBox \hbox{\color{\msInk}\inplace\musicchordboxstyle\if {given(shape)}\s\else\musicBoxName\fi}
   \fi
@@ -2076,7 +2070,7 @@
 // name needs its own width and the gap before the next can begin.
 \newcommand{\musicSpaceChord}[rest]{
   \global\set spChRight {\spChW}
-  \if {msBoxes = "on"}
+  \if {msBoxes}
     \global\set spBoxEnd = {spX + spChW + musicchordboxgap}
   \else
     \musicNextChord{\rest}

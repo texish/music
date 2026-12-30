@@ -4,7 +4,7 @@ The package `music` sets staff notation: a melody, with words under it and chord
 boxes and strums over it too.
 
 ```text
-\use{music}
+\usepackage{music}
 ```
 
 It comes with texish. A project with a manifest names it, with the version that it is set with:
@@ -29,19 +29,19 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 ## \score
 
 ```text
-\score options {notes}
+\score[options]{notes}
 ```
 
 | Option | What it is | Default |
 |---|---|---|
-| `key:` | the key by its name, `key:Bb`, a minor one as `key:Am`; one with a `#` stands in braces, `key:{F#m}` | `C` |
-| `time:` | the time as a fraction, `time:3/4`, or `C` or `C\|` for the signs of common and cut time | none |
-| `clef:` | `treble`, `bass`, `alto` or `tenor` | `treble` |
-| `lyrics:` | the words, a syllable for each note | none |
-| `width:` | how wide the score is | as wide as its notes, and no wider than the line |
-| `scale:` | all of it larger or smaller, words too | `1` |
-| `chordboxes:` | `on` for a [chord box](#chord-boxes) in place of each chord name | `off` |
-| `strums:` | a row of [strums](#strums) over the staff | none |
+| `key` | the key by its name, `key=Bb`, a minor one as `key=F#m` | `C` |
+| `time` | the time as a fraction, `time=3/4`, or `C` or `C\|` for the signs of common and cut time | none |
+| `clef` | `treble`, `bass`, `alto` or `tenor` | `treble` |
+| `lyrics` | the words, a syllable for each note | none |
+| `width` | how wide the score is | as wide as its notes, and no wider than the line |
+| `scale` | all of it larger or smaller, words too | `1` |
+| `chordboxes` | a [chord box](#chord-boxes) in place of each chord name | `musicchordboxes` |
+| `strums` | a row of [strums](#strums) over the staff | none |
 
 A score too long for a line is broken at its barlines, and goes on under it.
 
@@ -110,19 +110,19 @@ For a guitar, a box can stand in place of each name, with the name over it. The 
 \chordshape[fingers=. . 2 1 3 .]{A}{x 0 2 2 2 0}
 \chordshape[fingers=. 2 3 1 . .]{E}{0 2 2 1 0 0}
 
-\score[chordboxes=on, key=A, time=4/4, lyrics=Noth -- ing but the blood of Je -- sus.]{
+\score[chordboxes, key=A, time=4/4, lyrics=Noth -- ing but the blood of Je -- sus.]{
   "A" [ a8 a8 a8 b8 ] c'4 c'4 | "E" b2 "A" a2 ||
 }
 ```
 
 `\chordshape` gives a chord its shape once, and every score after it uses it. It takes what `\chord` takes: the options
-`fingers:` and `barre:`, the name, and the frets from the thickest string to the thinnest, `0` for an open one and `x` for
+`fingers` and `barre`, the name, and the frets from the thickest string to the thinnest, `0` for an open one and `x` for
 one that is not played.
 
 | Written | What it does |
 |---|---|
-| `\score[chordboxes=on]{…}` | boxes in this score; `off` for the names, where the setting asks for boxes |
-| `\set musicchordboxes {on}` | boxes in all scores from here on |
+| `\score[chordboxes]{…}` | boxes in this score; `chordboxes=false` for the names, where the setting asks for boxes |
+| `\set musicchordboxes {true}` | boxes in all scores from here on |
 | `\chordshape{N.C.}{}` | a name without frets stands alone |
 | `\chordbox{A}`, `\chordbox[scale=0.8]{A}` | the box of a chord that has a shape, in the text |
 
@@ -130,7 +130,7 @@ A box begins at the left edge of its note, as a name does. Notes and barlines mo
 
 ## Strums
 
-`strums:` is a row of strums over the staff. It has a rhythm of its own, for the hand goes on while a note is held.
+`strums` is a row of strums over the staff. It has a rhythm of its own, for the hand goes on while a note is held.
 
 ```texish
 \score[time=4/4, strums=d4 d4 d8 u8 d4]{g2 b2 | a1 ||}
@@ -144,16 +144,16 @@ A box begins at the left edge of its note, as a name does. Notes and barlines mo
 | `b4` | a bass note on the lowest string that the chord there sounds, by its `\chordshape` |
 | `r4` | no strum |
 
-The length is written as that of a note, with a dot too, and is a quarter if it is left out: `strums:{d d d d}`.
+The length is written as that of a note, with a dot too, and is a quarter if it is left out: `strums=d d d d`.
 
 Bars are parted by `|`. **When the notes have more bars, the strums begin again**, so one bar is enough for a pattern:
 
 | Written | In 4/4 |
 |---|---|
-| `strums:{d1}` | one strum in every bar |
-| `strums:{d d d d}` | one on every beat |
-| `strums:{b d d d}` | a bass note, and three strums |
-| `strums:{d1 \| d1 \| d1 \| d2 d2}` | one in each of three bars, and two in the fourth |
+| `strums=d1` | one strum in every bar |
+| `strums=d d d d` | one on every beat |
+| `strums=b d d d` | a bass note, and three strums |
+| `strums=d1 \| d1 \| d1 \| d2 d2` | one in each of three bars, and two in the fourth |
 
 ```texish
 \usepackage{music}
@@ -199,7 +199,7 @@ Of the chord boxes. The rest of a box goes by [the settings of chords](https://g
 
 | Name | What it is | Default |
 |---|---|---|
-| `musicchordboxes` | `on` for boxes in every score that does not say otherwise | `off` |
+| `musicchordboxes` | `true` for boxes in every score that does not say otherwise | `false` |
 | `musicchordboxscale` | the size of a box, as a part of one by `\chord` | `0.5` |
 | `musicchordboxstyle` | style of the name over a box. Its size is not that of the box: `\addto\musicchordboxstyle{\fontsize{1.3em}}` makes the names alone larger | `musicchordstyle`, 1.1em |
 | `musicchordboxfrets` | how many frets are drawn, where a chord does not need more | `3` |
@@ -236,16 +236,6 @@ A note in a beam that is no eighth. It needs its length, `[ c8 d8 ]`:
 \score: the note 'c' in a beam has the length 4, and a beam joins eighths and shorter notes, as c8 and c16 (line 1, column 1):
 ```
 
-A key with a `#` that has no braces:
-
-```texish error
-\score[key=F#]{f4 g4}
-```
-
-```text
-\score: a key with a # in its name stands in braces, as in key:{F#} (line 1, column 1):
-```
-
 More syllables than notes:
 
 ```texish error
@@ -271,7 +261,7 @@ A chord that is to have a box, and has no shape. Its name stands alone:
 ```texish error
 \usepackage{music}
 \usepackage{chords}
-\score[chordboxes=on]{"D" d4 f4}
+\score[chordboxes]{"D" d4 f4}
 ```
 
 ```text
@@ -281,11 +271,11 @@ A chord that is to have a box, and has no shape. Its name stands alone:
 Boxes without the package that draws them:
 
 ```texish error
-\score[chordboxes=on]{"D" d4 f4}
+\score[chordboxes]{"D" d4 f4}
 ```
 
 ```text
-\score: the package chords draws the boxes of chords, and it is not loaded: write \use{chords} (line 1, column 1):
+\score: the package chords draws the boxes of chords, and it is not loaded: write \usepackage{chords} (line 1, column 1):
 ```
 
 A bar of strums that is not as long as the time, or without a time as the bar of the notes under it:

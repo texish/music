@@ -1,7 +1,7 @@
 package {
   name = "music"
-  version = "1.1.0"
+  version = "1.2.0"
   license = "ISC"
-  texish = "0.0.4"
+  texish = "0.0.5"
   description = "Music in staff notation, with words, chord names or boxes, and strums"
 }

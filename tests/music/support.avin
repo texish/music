@@ -177,7 +177,6 @@ class ScoreFonts(measured: Map[int, GlyphExtents] = Map()): Typefaces
     fixed.font(choice).map(font -> ScoreFont(font, choice.style contains "bold", measured))
 
   override hasTypeface(name: string) -> bool = fixed hasTypeface name
-  override hasMember(name: string, role: string) -> bool = fixed.hasMember(name, role)
 
   override register(
       typeface: string,

@@ -9,7 +9,7 @@ private val eightBars = Vector.fill(8, "c d e f").mkString(" | ") + " |."
 
 // The lines a score is set in, 300 wide and in four-four time.
 private linesOf(notes: string, options: string = "", width: int = 300) -> Vector[Box] =
-  scoreBoxes(s"\\set musicwidth {$width}\\score[time=4/4] $options {$notes}")
+  scoreBoxes(s"\\set musicwidth {$width}\\score[time=4/4]$options{$notes}")
 
 @test("a long score is broken at its bars into lines of the whole width")
 brokenScore()
@@ -31,7 +31,7 @@ clefOnEachLine()
 @test("the words go on from line to line, a syllable to a note")
 wordsAcrossLines()
   val words = (1..32).toVector.map(i -> s"w$i")
-  val lines = linesOf(eightBars, s"lyrics:{${words.mkString(" ")}}")
+  val lines = linesOf(eightBars, s"[lyrics=${words.mkString(" ")}]")
   assertEq(lines.flatMap(line -> labelsIn(opsOf(line)).map(_.text)), words)
 
 @test("a tie across the end of a line is a curve at each side of it")
@@ -51,7 +51,7 @@ shortScore()
   assertEq(lines.length, 1)
   assert(lines(0).width < 300.0)
 
-@test("width: is how wide the lines of a score are, and a score of one line is spread to it")
+@test("width is how wide the lines of a score are, and a score of one line is spread to it")
 widthOption()
   val one = scoreBoxes(raw"\score[width=250]{c d e f |.}")
   assertEq(one.length, 1)
@@ -70,29 +70,29 @@ tooWide()
     done.warnings(0),
   )
   // that is the only one where the line of the text is as narrow, whatever the scale
-  for scale in ["", "scale:0.9 "]
+  for scale in ["", "[scale=0.9]"]
     val narrow =
       using(
         "music",
-        raw"\set hsize {100pt}\set musicgap {8}\score[width=100] "
+        raw"\set hsize {100pt}\set musicgap {8}\score[width=100]"
           + scale
           + raw"{c d e f g a b c' |.}",
       )
     assertEq(narrow.warnings.length, 1, narrow.warnings.toString)
     assert(narrow.warnings(0) contains raw"\score: ", narrow.warnings(0))
 
-@test("scale: makes the whole of a score larger or smaller")
+@test("scale makes the whole of a score larger or smaller")
 scaleOption()
   measured(options: string) -> Vector[real] =
     val source =
-      s"\\setbox b \\hbox{\\score $options {c d e}}\\set wide {\\wd b}\\set high {\\ht b}"
+      s"\\setbox b \\hbox{\\score$options{c d e}}\\set wide {\\wd b}\\set high {\\ht b}"
     val done = using("music", source)
     ["wide", "high"].map(name -> done.value(name).toString.stripSuffix("pt").toReal)
-  for (small, plain) in measured("scale:0.5").zip(measured("")) do
+  for (small, plain) in measured("[scale=0.5]").zip(measured("")) do
     assertNear(small, plain / 2.0, 0.001)
   assertEq(
     attempted("music", raw"\score[scale=0]{c}").failure.0,
-    raw"\score: scale: is more than 0, not 0",
+    raw"\score: scale is more than 0, not 0",
   )
 
 @test("a staff goes by the size of the text around it, a space of it being half of that")
