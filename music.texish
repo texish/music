@@ -13,6 +13,8 @@
 //     lyrics:{…}       the words, a syllable for each note
 //     width:300        how wide the score is; without it, as wide as its notes, and no wider than the line
 //     scale:0.8        all of it smaller, words too
+//     chordboxes:on    a box for each chord, which shows where the fingers go
+//     strums:{…}       a row of strums for the guitar, in a rhythm of its own
 //
 // The notes are a list, parted by spaces: {c d e f g a b c'}, {e4 d4 c4 d4 | e4 e4 e2}. A score too long for a line is
 // broken at its barlines, and goes on under it.
@@ -62,6 +64,31 @@
 // chord, its note is moved along to make that room. Otherwise the room after a note goes by its length: musicnote after
 // a quarter, musicspacing times as much after a half and so on, and more where a flag, a dot or an accidental needs it.
 //
+// Chord boxes, for the guitar, take the place of the names where a score asks for them with chordboxes:on, or all scores do
+// with \set musicchordboxes {on}. They are drawn by the package chords, which the document loads too. Each chord is given its
+// shape once, before the scores, as \chord takes it:
+//
+//     \use{music}
+//     \use{chords}
+//     \chordshape fingers:{. . 2 1 3 .} {A}{x 0 2 2 2 0}
+//     \chordshape fingers:{. 2 3 1 . .} {E}{0 2 2 1 0 0}
+//     \score chordboxes:on time:4/4 strums:{d1} {"A" a4 a4 a4 b4 | "E" b2 "A" a2 ||}
+//
+// \chordbox{A} sets the box of such a chord in the text, and \chordshape{N.C.}{} is a name that has no box.
+//
+// strums: is a row of strums over the staff, in a rhythm of its own. A strum is a letter and a length, which is written as
+// that of a note:
+//   - d        a stroke down, from the thickest string to the thinnest, toward the floor: an arrow that points down
+//   - u        a stroke up: an arrow that points up
+//   - b        a bass note: the number of its string in a ring, 1 for the thinnest. The string stands before the letter, as
+//              in 5b4; without it, it is the lowest that the chord there sounds, by its \chordshape
+//   - r        no strum
+// The bars are parted by |, and begin again when the notes have more: strums:{d1} is one strum in every bar, strums:{d d d d}
+// one on every beat, strums:{b4 d4 d4} a bass note and two strums. After an upbeat they begin with the first whole bar,
+// unless their own first bar is as short as the upbeat. A strum that comes while a note is held stands between that note and
+// the next, as far along as the time goes, and the notes move apart where the strums need it. A bar of strums that does
+// not last as long as that of the notes gives a warning.
+//
 // Heads, clefs, flags, rests, accidentals and time-signature figures are glyphs of the music font, stamped with \fontglyph;
 // stems, beams, slurs, staff lines, ledger lines and barlines are drawn, in the thicknesses that SMuFL gives for its
 // reference font. As a staff space is a quarter of the em, the font is set at a size of four staff spaces (\set fs inside
@@ -105,6 +132,24 @@
 \def musicNoScale {\error{\textbackslash{}score: scale: is more than 0, not \the{msScale}}}
 \def musicBarWrong bar has {\musicSayAtBar{\textbackslash{}score: bar \bar lasts \has, and the time is \msTimeGiven}}
 
+// The mistakes of chord boxes. A chord without a shape has its name alone, and a warning.
+\def musicNoBoxes {\error{\textbackslash{}score: chordboxes: is on or off, not '\msBoxes'}}
+\def musicNoChords command {\error{\textbackslash{}\command: the package chords draws the boxes of chords, and it is not loaded: write \textbackslash{}use\{chords\}}}
+\def musicNoShape name {\warning{\textbackslash{}score: the chord '\name' has no shape, and its name stands without a box; say before the score which frets it has: \textbackslash{}chordshape\{\name\}\{…\}}}
+\def musicNoBoxShape name {\error{\textbackslash{}chordbox: the chord '\name' has no shape; say first which frets it has: \textbackslash{}chordshape\{\name\}\{…\}}}
+
+// The mistakes of the strums, which are named as they were written.
+\def musicNoStrum tok {\error{\textbackslash{}score: '\tok' is no strum: write d, u, b or r, for down, up, a bass note or none, and its length, as in d4; before a b may stand its string, as in 5b4}}
+\def musicStrumLong tok len {\error{\textbackslash{}score: the strum '\tok' has the length \len, and a length is 1, 2, 4, 8, 16, 32, 64 or 128}}
+\def musicNoString tok string strings {\error{\textbackslash{}score: the bass note '\tok' is on string \string, and there are \strings{} strings, of which 1 is the thinnest}}
+\def musicBassAlone tok {\error{\textbackslash{}score: the bass note '\tok' needs its string, as in 5\tok, or a chord with a \textbackslash{}chordshape before it, whose lowest string it takes}}
+
+\def musicNoHead {\error{\textbackslash{}score: musicstrumhead is open or solid, not '\musicstrumhead'}}
+
+// The warnings of the bars of the strums.
+\def musicStrumBarWrong bar has other {\musicSayAtStrum{\textbackslash{}score: bar \bar of the strums lasts \has, and \if {given(msTimeGiven)}the time is \msTimeGiven\else the bar of the notes \other\fi}}
+\def musicStrumsUneven bars= of= {\musicSayAtStrum{\textbackslash{}score: the strums are \the{bars} \if {bars = 1}bar\else bars\fi, and the notes have \the{of}; \if {bars > of}what is over is left out\else they begin again, and the last time not all are used\fi}}
+
 // Everything below is code: the package sets no literal text of its own (syllables and chord names come from
 // the document), so its whitespace only separates and never adds space beside a score set inside a line.
 \codesyntax
@@ -130,6 +175,23 @@
 \def musicwidth {\the{hsize}}  // how wide a score may be; a longer one is broken into lines of just this width
 \def musicsystemgap {0.6em}  // the space between those lines, beyond that which is in them
 
+// Of the chord boxes. What is not named here goes by the settings of the package chords, as chordstrings and chorddotsize.
+\set musicchordboxes {off}   // whether chords have boxes, where chordboxes: does not say
+\set musicchordboxscale {0.5}  // the size of a box, as a part of one by \chord in text of this size; its name has its own size
+\set musicchordboxfrets {3}  // how many frets are drawn, where a chord does not need more
+\def musicchordboxgap {0.6em}  // the least white space between two boxes
+
+// Of the strums.
+\def musicstrumheight {\the{2.1 * musicgap}}  // how long an arrow is
+\def musicstrumwidth {\the{1.2 * musicgap}}  // how wide its head is
+\def musicstrumrule {\the{0.2 * musicgap}}  // the thickness of its lines
+\set musicstrumhead {open}   // its head: open, two strokes, or solid, a triangle
+\def musicbasssize {\the{2.4 * musicgap}}  // the ring around the string of a bass note, across
+\def musicbassrule {\the{0.16 * musicgap}}  // the thickness of that ring
+\def musicstrumgap {0.6em}  // the least white space between two strums
+\def musicstrumrise {\the{1.75 * musicgap}}  // from the highest staff line up to the foot of the strums; high notes raise it
+\def musicstrumsep {0.55em}  // from the strums up to the chord names or boxes
+
 // How the words are set, in the typeface around the score. \def a style to replace it, or add to it, as with
 // \addto musiclyricstyle {\itshape}; the room for the words follows their size. A flat or sharp in a chord name is a glyph
 // of the music font, at a part of the size of the letters beside it. The music font has one weight, which `bold` draws
@@ -137,6 +199,8 @@
 \def musiclyricstyle {\inplace\drawingstyle}            // the words under the staff
 \def musicchordstyle {\inplace\drawingstyle\bfseries}   // the chord names over it
 \def musicchordsignstyle {\font {\musicfont} {0.95em} bold}  // the flats and sharps in them
+\def musicchordboxstyle {\inplace\musicchordstyle\fontsize{1.1em}}  // the names over chord boxes, whose size is not that of the box
+\def musicbassstyle {\inplace\drawingstyle\fontsize{0.8em}\bfseries}  // the numbers of the strings of bass notes
 
 // c d e f g a b -> 0..6, the diatonic step of each pitch class within an octave.
 \set musicLetters {\map{c 0 d 1 e 2 f 3 g 4 a 5 b 6}}
@@ -214,10 +278,11 @@
 // list left to right. The bottom staff line sits at y = musicpad; a pitch's vertical position is half the
 // staff space per diatonic step above it. The font size fs is four staff spaces, so a SMuFL glyph's own
 // units (where the staff space is a quarter of the em) come out one staff space = musicgap points.
-\def score [lyrics:] [key:C] [time:] [clef:treble] [width="auto"] [scale=1] notes {{
+\def score [lyrics:] [key:C] [time:] [clef:treble] [width="auto"] [scale=1] [chordboxes boxesAsked:] [strums:] notes {{
   \set msList {\seq{\notes}}
   // Says what is wrong with the bar that is counted, at its first note in the document.
   \def musicSayAtBar words {\warningat{\notes}{brFrom}{\words}}
+  \def musicSayAtStrum words {\warningat{\strums}{stFrom}{\words}}
   \if {not given(msList)} \musicNoNotes \fi
   \set msLyrText {\lyrics}
   \set msKeyGiven = {trim(cat("", key))}
@@ -228,6 +293,10 @@
   \if {msClef not in \seq{treble bass alto tenor}} \musicNoClef \fi
   \set msScale = {scale}
   \if {msScale <= 0} \musicNoScale \fi
+  \set msBoxes = {trim(cat("", musicchordboxes))}
+  \if {given(boxesAsked)} \set msBoxes = {trim(cat("", boxesAsked))} \fi
+  \if {msBoxes not in \seq{on off}} \musicNoBoxes \fi
+  \if {msBoxes = "on" and musicChordsLoaded = 0} \musicNoChords{score} \fi
   \set msInk {\drawingInk{\musiccolor}}
   // The measures as bare numbers of points, from here on: the staff space first, which others go by.
   \set musicgap = {musicPoints(musicgap)}
@@ -238,6 +307,15 @@
   \set musiclyricdrop = {musicPoints(musiclyricdrop)}
   \set musicchordgap = {musicPoints(musicchordgap)}
   \set musicchordrise = {musicPoints(musicchordrise)}
+  \set musicchordboxgap = {musicPoints(musicchordboxgap)}
+  \set musicstrumheight = {musicPoints(musicstrumheight)}
+  \set musicstrumwidth = {musicPoints(musicstrumwidth)}
+  \set musicstrumrule = {musicPoints(musicstrumrule)}
+  \set musicbasssize = {musicPoints(musicbasssize)}
+  \set musicbassrule = {musicPoints(musicbassrule)}
+  \set musicstrumgap = {musicPoints(musicstrumgap)}
+  \set musicstrumrise = {musicPoints(musicstrumrise)}
+  \set musicstrumsep = {musicPoints(musicstrumsep)}
   \set g {\musicgap}
   \set fs = {4 * g}
   // The width of a head, read from the music font, so that a stem is at its right edge and a ledger line goes across it
@@ -277,6 +355,8 @@
   // How deep the words go below their baseline, and how high the names of chords go above theirs.
   \global\set msLyrDeep {0}
   \global\set msChordHigh {0}
+  \global\set msNameOver {0}
+  \global\set msUnshaped {\map{}}
   //
   // The sizes of the type of the words, from their styles, as numbers of points.
   {\inplace\musiclyricstyle\global\set msLyrSize = {1em / 1pt}}
@@ -291,6 +371,11 @@
   \musicReadTime
   \musicReadKey
   \musicSpacePlan
+  // The strums, each at its place in time, move the notes further apart where they need more room.
+  \global\set skN {0}
+  \global\set skHigh {0}
+  \set msStrumList {\seq{\strums}}
+  \if {given(msStrumList)} \musicStrumPlan \fi
   // Then the stems and the beams are planned, and how high and low the ink of the notes goes, in staff spaces from the
   // bottom line (msHigh and msLow), and that of the clef and the signatures (msHeadHigh and msHeadLow). The names of chords
   // stand clear above the notes, half a space or more.
@@ -302,7 +387,13 @@
   \musicHeadPlan
   \set chRise = {max(musicchordrise, (msHigh - 3.5) * g)}
   \set chRoom {0}
-  \if {msChordOn = 1} \set chRoom = {chRise + max(0.9 * msChordSize, msChordHigh)} \fi
+  // The strums have a row of their own, clear above the notes, and the names or boxes of chords stand over it.
+  \set stRise = {max(musicstrumrise, (msHigh - 3.5) * g)}
+  \if {skN > 0}
+    \set chRise = {max(chRise, stRise + skHigh + musicstrumsep)}
+    \set chRoom = {stRise + skHigh}
+  \fi
+  \if {msChordOn = 1} \set chRoom = {chRise + max(0.9 * msChordSize, msChordHigh + msNameOver)} \fi
   //
   // Below the staff: the dynamics, then the lyric line clear beneath them and the lowest note. With no dynamics the
   // lane is the usual one and the lyrics keep their usual drop, unless a low note, its stem, its beam or a slur under it
@@ -322,6 +413,8 @@
   // The chord-name baseline, its rise above the top staff line, and the lyric baseline, its drop below the bottom one.
   \set msChordY = {msTop + chRise}
   \set msLyrY = {msBottom - lyDrop}
+  // The middle of the row of strums.
+  \set msStrumY = {msTop + stRise + skHigh / 2}
   //
   // The leading area runs clef → key signature → time signature → notes, each taking the room it needs so the
   // next clears it: a staff space between the two signatures, and one and a half before the notes. The signs of the key
@@ -477,6 +570,7 @@
     \musicSystemOpen{lead}
     \musicWalk{\msSlice}
     \if {k < msSysN} \musicSystemClose \else \musicLyricExtend \fi
+    \if {skN > 0} \musicStrumsDraw{\lead} \fi
   }}
 
 // The tokens from position a to b of the score, into msSlice.
@@ -746,12 +840,16 @@
   \hbox{
     \color{\msInk}
     \inplace\musicchordstyle
-    \musicChordRun{\msChRoot}
-    \if {given(msChExt)}
-      \raise{msChordSize * musicchordsupraise * 1pt}\hbox{\fontsize{msChordSize * musicchordsupscale}\musicChordRun{\msChExt}}
-    \fi
-    \musicChordRun{\msChBass}
+    \musicChordRuns
   }}
+
+// The parts of the name in the font around them, whose size is msChordSize.
+\def musicChordRuns {
+  \musicChordRun{\msChRoot}
+  \if {given(msChExt)}
+    \raise{msChordSize * musicchordsupraise * 1pt}\hbox{\fontsize{msChordSize * musicchordsupscale}\musicChordRun{\msChExt}}
+  \fi
+  \musicChordRun{\msChBass}}
 
 // One run of a chord name, in the font it finds. A `b` or `#` in it is a flat or sharp sign (root letters are
 // capitals and no extension word has a b): the music font's chord-symbol accidental, a glyph made to stand on the
@@ -778,19 +876,85 @@
 \def musicChordSign cp {
   {\set msSignSep {0.03em}\inplace\musicchordsignstyle\kern{\msSignSep}\char{\cp}\kern{\msSignSep}}}
 
-// Set the chord name waiting for this note or rest, its left edge on the head's, on the lane above the staff.
+// Set the chord name waiting for this note or rest, its left edge on the head's, on the lane above the staff. Boxes, and
+// names without one among them, have their tops on one line, and so the names over them and their nuts.
 \def musicChordDraw {
   \fill{\msInk} \nostroke
   \musicChordParts{\msChordPend}
-  \at anchor:baseline {\msX \msChordY}{\musicChordBox}
+  \if {msBoxes = "on"}
+    \musicBoxSet{\msChordPend}
+    \at anchor:baseline {\msX {msChordY + msChordHigh - msBoxTall}}{\copy msChordBox}
+  \else
+    \at anchor:baseline {\msX \msChordY}{\musicChordBox}
+  \fi
   \global\set msChordPend {-}}
 
 // The width of a chord name as musicChordDraw sets it, into msChordWv.
 \def musicChordMeasure s {
   \musicChordParts{\s}
-  \setbox msChordBox \hbox{\musicChordBox}
-  \global\set msChordHigh = {max(msChordHigh, ht("msChordBox") / 1pt)}
+  \if {msBoxes = "on"}
+    \if {s not in musicShapes and s not in msUnshaped}
+      \musicNoShape{\s}
+      \global\mapset msUnshaped {\s} {1}
+    \fi
+    \musicBoxSet{\s}
+    \global\set msChordHigh = {max(msChordHigh, msBoxTall)}
+  \else
+    \setbox msChordBox \hbox{\musicChordBox}
+    \global\set msChordHigh = {max(msChordHigh, ht("msChordBox") / 1pt)}
+  \fi
   \global\set msChordWv = {wd("msChordBox") / 1pt}}
+
+// ---- Chord boxes ---------------------------------------------------------------
+// The shapes of chords by their names, each a map of frets, fingers and barre, as \chord of the package chords takes them.
+\set musicShapes {\map{}}
+\global\set musicChordsLoaded {0}
+\whenused{chords}{\global\set musicChordsLoaded {1}}
+
+// \chordshape barre:{1 1 6} fingers:{1 3 4 2 1 1} {F}{1 3 3 2 1 1} gives the chord a shape, for every score after it, to
+// the end of the group. Where chords is loaded the box is tried at once, so that a mistake in it is told here. Without
+// frets, \chordshape{N.C.}{}, the name stands alone.
+\def chordshape [barre:] [fingers:] name frets {
+  \set shName = {trim(cat("", name))}
+  \if {musicChordsLoaded = 1 and given(frets)}
+    \setbox msChordBox \hbox{\chord barre:{\barre} fingers:{\fingers} {\shName}{\frets}}
+  \fi
+  \keep\mapset musicShapes {\shName} {\map{frets {\frets} fingers {\fingers} barre {\barre}}}}
+
+// \chordbox scale:1.2 {F} is the box of a chord that has a shape, in the text, as \chord draws it.
+\def chordbox [scale=1] name {
+  \if {musicChordsLoaded = 0} \musicNoChords{chordbox} \fi
+  \set shName = {trim(cat("", name))}
+  \if {shName not in musicShapes} \musicNoBoxShape{\shName} \fi
+  \set shape = {musicShapes[shName]}
+  \chord scale:{scale} barre:{\the{shape.barre}} fingers:{\the{shape.fingers}} {\shName}{\the{shape.frets}}}
+
+// The chord s, split by musicChordParts, into msChordBox: its box with the name over it, or the name alone. The name is set
+// as it is without boxes, but in musicchordboxstyle, and is not made smaller with the box; nor is the number of the first
+// fret as much, since a chord is wrong without it. A name whose shape has no frets, as N.C., has no parts and is set as it is.
+//
+// msBoxTall is the height of it, with that of a capital for the name whatever its letters are, so that names stand on one
+// line. How far the names go over that, as with the 7 of G7, is kept in msNameOver.
+\def musicBoxSet s {
+  \set shape {}
+  \if {s in musicShapes} \set shape = {musicShapes[s]} \fi
+  \if {given(shape) and given(shape.frets)}
+    \set chordfrets {\musicchordboxfrets}
+    \def chordcolor {\msInk}
+    \def chordnamestyle {\inplace\musicchordboxstyle\fontsize{1em / musicchordboxscale}}
+    \addto chordlabelstyle {\fontsize{0.75em / musicchordboxscale}}
+    \setbox msChordBox \hbox{\chord scale:{musicchordboxscale} barre:{\the{shape.barre}} fingers:{\the{shape.fingers}} {\musicBoxName}{\the{shape.frets}}}
+  \else
+    \setbox msChordBox \hbox{\color{\msInk}\inplace\musicchordboxstyle\if {given(shape)}\s\else\musicBoxName\fi}
+  \fi
+  \setbox msCapitalBox \hbox{\inplace\musicchordboxstyle Ab}
+  \global\set msBoxTall = {ht("msCapitalBox") / 1pt}
+  \if {given(msChExt) and (not given(shape) or given(shape.frets))}
+    {\inplace\musicchordboxstyle\global\set msNameOver = {max(msNameOver, musicchordsupraise * 1em / 1pt - (1 - musicchordsupscale) * msBoxTall)}}
+  \fi
+  \if {given(shape) and given(shape.frets)} \global\set msBoxTall = {ht("msChordBox") / 1pt} \fi}
+
+\def musicBoxName {\set msChordSize = {1em / 1pt}\musicChordRuns}
 
 // ---- The spacing plan ----------------------------------------------------------
 // One pass over the score ahead of drawing, appending to msTokAdv the advance each token will take, in token
@@ -801,6 +965,8 @@
 //     room for a hyphen and a second gap when the two are one word — or a barline that a syllable would go past;
 //   - a note or rest carrying a chord name, when the next note or rest also carries one (or the score ends) and
 //     the name is wider than the advance — it gets its width plus musicchordgap;
+//   - the note before a chord box, where that and the box before it, on whatever note, would come closer than
+//     musicchordboxgap, or before a barline that a box would go past;
 //   - a note followed by one with an accidental, which needs room for the sign (musicSpaceAcc).
 // It keeps what it reads of each note, by its token's place in the list: msStepOf, msDurOf (0 for what is no note) and
 // msRestOf and msDotOf. With a time it adds up the bars.
@@ -832,10 +998,14 @@
   \global\set spFirstAcc {0}
   \global\set spLastNote {0}
   \global\set spWordEnd {none}
+  \global\set spBoxEnd {none}
+  \global\set msBarEnds {\seq{}}
   \global\set spDynEnd {none}
   \global\set spDynW {0}
   \musicSpaceWalk{\msList}
   \musicBarEnd{0}
+  // Where no barline ends the notes, the staff goes as far as the last box.
+  \if {spBoxEnd != "none"} \global\set spEnd = {max(spEnd, spBoxEnd - musicchordboxgap)} \fi
   \if {msSylN > spJ - 1} \musicWordsLeft{msSylN}{spJ - 1} \fi
   \global\set msPlanEnd {\spEnd}
   \global\set msPlanInk {\spInk}}
@@ -884,6 +1054,7 @@
   \musicSpaceLength
   \if {msAcc != "none"}\musicSpaceAcc \fi
   \global\set spSylEnd {0}
+  \if {spChW > 0 and spBoxEnd != "none"} \musicSpaceMove{spBoxEnd - spX} \fi
   \if {msLyr = 1 and msLetter != "r"}\musicSpaceSyllable \fi
   \global\set spChNeed {0}
   \global\set spChRight {0}
@@ -1002,6 +1173,7 @@
     \if {bcDone = 2} \musicBarWrong{\the\brN}{\musicFraction} \fi
   \fi \fi
   \if {bcDone > 0}
+    \global\set msBarEnds = {append(msBarEnds, size(msTokAdv) + 1)}
     \global\set brHas {0}
     \global\set brNotes {0}
   \fi}
@@ -1047,14 +1219,317 @@
 \def musicSpaceBar adv= reach= {
   \global\set spAdv = {adv * musicnote}
   \global\set spReach = {reach * g}
-  // A line may end here, so a syllable and the letters of a dynamic end before it does.
+  // A line may end here, so a syllable, the letters of a dynamic and a chord box end before it does.
   \if {spWordEnd != "none"} \musicSpaceMove{spWordEnd - musiclyricgap - spX - spReach} \fi
   \if {spDynEnd != "none"} \musicSpaceMove{spDynEnd - spX - spReach} \fi
+  \if {spBoxEnd != "none"} \musicSpaceMove{spBoxEnd - musicchordboxgap - spX - spReach} \fi
   \global\set spPrev {\spI}
   \global\set spPrevAdv {\spAdv}
   \global\set spPrevInk {\spReach}
   \global\set spEnd = {spX + spReach}
   \global\set spX = {spX + spAdv}}
+
+// ---- The strums ----------------------------------------------------------------
+// strums: is a line over the staff in a rhythm of its own. Each strum is d, u or b for down, up and a bass note, or r where
+// there is none, with a length as a note has it. The bars, parted by |, are a pattern that begins again as often as the
+// notes have bars. A strum has the place of its time: over the note that begins with it, or between two notes, as far along
+// as the time goes.
+//
+// msStrum… has an entry for each strum as it was written: Kind, d, u or b; String, the string of a bass note or 0; At,
+// when it comes in its bar, as a part of a whole note; Bar, the number of its bar; Tok, what was written. stLens has the
+// length of each bar, and stFroms the place of its first token. sk… has one for each that is drawn, skN of them: skTok, the
+// note, by its place in the list, that sounds with it; skPart, how much of that note is over by then; and skWhat, d, u or
+// the string of a bass note.
+\def musicStrumPlan {
+  \if {musicstrumhead not in \seq{open solid}} \musicNoHead \fi
+  \musicStrumRead
+  \musicStrumBars
+  \musicStrumPlace
+  \if {skN > 0} \musicStrumRoom \fi}
+
+\set musicBarlines {\seq{| || |. |: :|}}
+
+\def musicStrumRead {
+  \global\set msStrumKind {\seq{}}
+  \global\set msStrumString {\seq{}}
+  \global\set msStrumAt {\seq{}}
+  \global\set msStrumBar {\seq{}}
+  \global\set msStrumTok {\seq{}}
+  \global\set stLens {\seq{}}
+  \global\set stFroms {\seq{}}
+  \set at {0}
+  \set from {0}
+  \set place {0}
+  \for\t{\msStrumList}{
+    \set place = {place + 1}
+    \if {t in musicBarlines}
+      \if {from > 0}
+        \global\set stLens = {append(stLens, at)}
+        \global\set stFroms = {append(stFroms, from)}
+      \fi
+      \set at {0}
+      \set from {0}
+    \else
+      \if {from = 0} \set from = {place} \fi
+      \musicStrumToken{\t}
+      \if {stKind != "r"}
+        \global\set msStrumKind = {append(msStrumKind, stKind)}
+        \global\set msStrumString = {append(msStrumString, stString)}
+        \global\set msStrumAt = {append(msStrumAt, at)}
+        \global\set msStrumBar = {append(msStrumBar, size(stLens) + 1)}
+        \global\set msStrumTok = {append(msStrumTok, t)}
+      \fi
+      \set at = {at + stLength}
+    \fi}
+  \if {from > 0}
+    \global\set stLens = {append(stLens, at)}
+    \global\set stFroms = {append(stFroms, from)}
+  \fi}
+
+// What one strum says, into stKind, stString and stLength, a part of a whole note. The number before a b is its string.
+\def musicStrumToken t {
+  \set kind {none}
+  \set string {}
+  \set long {}
+  \set dots {0}
+  \for\c{\characters{\t}}{
+    \if {c in "0123456789" and kind = "none"} \set string = {cat(string, c)}
+    \else \if {c in "0123456789" and dots = 0} \set long = {cat(long, c)}
+    \else \if {c in \seq{d u b r} and kind = "none"} \set kind {\c}
+    \else \if {c = "." and kind != "none" and dots = 0} \set dots {1}
+    \else \musicNoStrum{\t}
+    \fi \fi \fi \fi}
+  \if {kind = "none" or (given(string) and kind != "b")} \musicNoStrum{\t} \fi
+  \if {not given(long)} \set long {4} \fi
+  \if {long not in \seq{1 2 4 8 16 32 64 128}} \musicStrumLong{\t}{\long} \fi
+  \keep\set stKind {\kind}
+  \keep\set stString = {\if {given(string)}\the{string + 0}\else none\fi}
+  \keep\set stLength = {(1 + dots / 2) / long}}
+
+// The bars of the notes: for each the places of its notes in msBarNotes, its length in msBarLens, and in msBarShut the place
+// of the barline that ends it, 0 where none does. With a time a bar ends where its length says so (musicBarCheck), without
+// one at every barline. msBarUp is 1 where the first is an upbeat: with a time as musicBarCheck has found, without one
+// where it is shorter than the second.
+\def musicStrumBars {
+  \global\set msBarNotes {\seq{}}
+  \global\set msBarLens {\seq{}}
+  \global\set msBarShut {\seq{}}
+  \set notes {\seq{}}
+  \set long {0}
+  \for\i{\range{1}{\size{\msList}}}{
+    \if {msDurOf[i] > 0}
+      \set notes = {append(notes, i)}
+      \set long = {long + musicNoteLength(i)}
+    \fi
+    \if {msTokReach[i] > 0 and size(notes) > 0 and (msBarLen = 0 or i in msBarEnds)}
+      \musicStrumBarShut{\i}
+      \set notes {\seq{}}
+      \set long {0}
+    \fi}
+  \if {size(notes) > 0} \musicStrumBarShut{0} \fi
+  \global\set msBarUp {0}
+  \if {msBarLen > 0}
+    \if {brUp > 0} \global\set msBarUp {1} \fi
+  \else
+    \if {size(msBarLens) > 1}\if {msBarLens[1] < msBarLens[2] - 0.0001} \global\set msBarUp {1} \fi\fi
+  \fi}
+
+\def musicStrumBarShut i= {
+  // A whole rest alone lasts as long as the bar.
+  \if {size(notes) = 1 and msBarLen > 0}\if {msRestOf[notes[1]] = 1 and msDurOf[notes[1]] = 1} \set long {\msBarLen} \fi\fi
+  \global\set msBarNotes = {append(msBarNotes, notes)}
+  \global\set msBarLens = {append(msBarLens, long)}
+  \global\set msBarShut = {append(msBarShut, i)}}
+
+// How long the note at the place i is, as a part of a whole note.
+\def musicNoteLength i= {\the{(1 + msDotOf[i] / 2) / msDurOf[i]}}
+
+// Puts the strums on the notes, bar by bar. An upbeat has strums only where the first bar of them is as short and others
+// follow it; else they begin with the first whole bar. What would come after the end of a bar, as in a last one that lacks
+// the length of the upbeat, is left out.
+\def musicStrumPlace {
+  \global\set skTok {\seq{}}
+  \global\set skPart {\seq{}}
+  \global\set skWhat {\seq{}}
+  \set skBad {\seq{}}
+  \set stCount = {size(stLens)}
+  \set bars = {size(msBarLens)}
+  \set own {0}
+  \if {msBarUp = 1 and stCount > 1}\if {abs(stLens[1] - msBarLens[1]) < 0.0001} \set own {1} \fi\fi
+  \if {own = 1} \musicStrumsOver{1}{1} \fi
+  \set whole = {bars - msBarUp}
+  \set count = {stCount - own}
+  \if {whole > 0 and count > 0}
+    \for\n{\range{1}{\whole}}{
+      \set bar = {n + msBarUp}
+      \set strumBar = {own + 1 + (n - 1) % count}
+      \musicStrumBarCheck{bar}{strumBar}
+      \musicStrumsOver{bar}{strumBar}}
+    \if {whole % count != 0}
+      \set stFrom = {last(stFroms)}
+      \musicStrumsUneven{stCount}{whole + own}
+    \fi
+  \fi
+  \global\set skN = {size(skTok)}
+  \musicStrumHigh}
+
+// Whether the bar of the strums is as long as the time, or without one as the bar of the notes that it is over. A last bar
+// that lacks the length of the upbeat may have a bar of strums that is whole or one as short.
+\def musicStrumBarCheck bar= strumBar= {
+  \set has = {stLens[strumBar]}
+  \set want = {msBarLens[bar]}
+  \set lacks = {msBarUp = 1 and bar = size(msBarLens) and bar > 2}
+  \set good = {abs(has - want) < 0.0001}
+  \if {msBarLen > 0}
+    \set good = {abs(has - msBarLen) < 0.0001 or (good and lacks)}
+  \else
+    \if {msBarShut[bar] = 0} \set good {true} \fi
+    \if {lacks}\if {abs(has - msBarLens[2]) < 0.0001} \set good {true} \fi\fi
+  \fi
+  \if {not good and strumBar not in skBad}
+    \set stFrom = {stFroms[strumBar]}
+    \musicStrumBarWrong{\the{strumBar}}{\musicLengthOf{has}}{\musicLengthOf{want}}
+    \keep\set skBad = {append(skBad, strumBar)}
+  \fi}
+
+// A length as a fraction, as the bars have it (musicFraction).
+\def musicLengthOf has= {\set brHas = {has}\musicFraction}
+
+// The strums of one bar over the notes of another.
+\def musicStrumsOver bar= strumBar= {
+  \set notes = {msBarNotes[bar]}
+  \set ends = {msBarLens[bar]}
+  \set j {1}
+  \set begins {0}
+  \if {size(msStrumKind) > 0}
+    \for\s{\range{1}{\the{size(msStrumKind)}}}{
+      \if {msStrumBar[s] = strumBar and msStrumAt[s] < ends - 0.0001}
+        // on to the last note that has begun by then
+        \set long = {musicStrumNoteLength(notes[j])}
+        \while {j < size(notes) and begins + long <= msStrumAt[s] + 0.0001}{
+          \set begins = {begins + long}
+          \set j = {j + 1}
+          \set long = {musicStrumNoteLength(notes[j])}}
+        \set part = {(msStrumAt[s] - begins) / long}
+        \if {part < 0.0001} \set part {0} \fi
+        \global\set skTok = {append(skTok, notes[j])}
+        \global\set skPart = {append(skPart, part)}
+        \global\set skWhat = {append(skWhat, musicStrumWhat(s, notes[j]))}
+      \fi}
+  \fi}
+
+// The length of a note, or that of the bar for a whole rest that is alone in it.
+\def musicStrumNoteLength i= {\if {size(notes) = 1}\the{ends}\else\the{musicNoteLength(i)}\fi}
+
+// What the strum s is, over the note at the place i: d, u, or the string of a bass note. One that was written without its
+// string takes the lowest that the chord there sounds.
+\def musicStrumWhat s= i= {
+  \if {msStrumKind[s] != "b"}\the{msStrumKind[s]}
+  \else\if {msStrumString[s] != "none"}
+    \set strings = {musicStrings()}
+    \if {msStrumString[s] < 1 or (strings > 0 and msStrumString[s] > strings)}
+      \musicNoString{\the{msStrumTok[s]}}{\the{msStrumString[s]}}{\the{strings}}
+    \fi
+    \the{msStrumString[s]}
+  \else\the{musicLowest(s, i)}\fi\fi}
+
+// How many strings the instrument has: as many as the package chords draws, or else as the first shape has, or 0 where
+// neither is there.
+\def musicStrings {
+  \set many {0}
+  \if {musicChordsLoaded = 1} \set many = {chordstrings}
+  \else \for\shape{\values{\musicShapes}}{\if {many = 0} \set many = {size(words(shape.frets))} \fi}
+  \fi
+  \the{many + 0}}
+
+// The lowest string that sounds in the last chord named before the place i.
+\def musicLowest s= i= {
+  \set name {}
+  \for\k{\range{1}{\i}}{\if {head(cat("", msList[k])) = '"'} \musicChordName{\the{msList[k]}}\set name {\msChordStr} \fi}
+  \set lowest {0}
+  \if {given(name) and name in musicShapes}
+    \set frets = {words(musicShapes[name].frets)}
+    \for\fret{\frets}{\if {lowest = 0 and fret != "x"} \set lowest = {size(frets) + 1 - forloop.index} \fi}
+  \fi
+  \if {lowest = 0} \musicBassAlone{\the{msStrumTok[s]}} \fi
+  \the{lowest}}
+
+// How high the row of strums is, into skHigh: as its arrows, or the rings of its bass notes if they are higher.
+\def musicStrumHigh {
+  \global\set skHigh {0}
+  \for\what{\skWhat}{
+    \if {what in \seq{d u}} \global\set skHigh = {max(skHigh, musicstrumheight)}
+    \else \global\set skHigh = {max(skHigh, musicbasssize)} \fi}}
+
+\def musicStrumWide what {\if {what in \seq{d u}}\the{musicstrumwidth}\else\the{musicbasssize}\fi}
+
+// Where the middle of the strum k is in the plan, from the left edge of the first note: over the middle of the head of its
+// note, and as much farther as a part of the way to what follows as the time goes.
+\def musicStrumX k= {\the{msTokX[skTok[k]] + skPart[k] * msTokAdv[skTok[k]] + musicStrumHead(k)}}
+
+// Half the width of the head that the strum k stands over, or would.
+\def musicStrumHead k= {\if {skPart[k] = 0}\the{musicHeadWidth(msDurOf[skTok[k]]) / 2}\else\the{msHeadW / 2}\fi}
+
+// Moves the notes apart where two strums would come closer than musicstrumgap, or one would go past the barline.
+\def musicStrumRoom {
+  \for\k{\range{1}{\skN}}{
+    \set half = {musicStrumWide(skWhat[k]) / 2}
+    \if {k > 1}
+      \set lack = {musicStrumX(k - 1) + musicStrumWide(skWhat[k - 1]) / 2 + musicstrumgap + half - musicStrumX(k)}
+      \set share = {1 - skPart[k - 1]}
+      \if {skTok[k] = skTok[k - 1]} \set share = {skPart[k] - skPart[k - 1]} \fi
+      \if {lack > 0.0001} \musicStrumWiden{skTok[k - 1]}{lack / share} \fi
+    \fi
+    \set after = {skTok[k] + 1}
+    \while {after < size(msList) and msTokReach[after] = 0 and msDurOf[after] = 0}{\set after = {after + 1}}
+    \if {after <= size(msList)}\if {msTokReach[after] > 0}
+      \set lack = {musicStrumX(k) + half - msTokX[after]}
+      \if {lack > 0.0001} \musicStrumWiden{skTok[k]}{lack / (1 - skPart[k])} \fi
+    \fi\fi}}
+
+// Gives the note at the place i more room after it.
+\def musicStrumWiden i= by= {
+  \global\set msTokAdv = {put(msTokAdv, i, msTokAdv[i] + by)}
+  \set moved {\seq{}}
+  \for\x{\msTokX}{\if {forloop.index > i} \set moved = {append(moved, x + by)} \else \set moved = {append(moved, x)} \fi}
+  \global\set msTokX {\moved}
+  \global\set msPlanEnd = {msPlanEnd + by}
+  \global\set msPlanInk = {msPlanInk + by}}
+
+// Draws the strums over the notes of a system, which begins at lead and is stretched as its notes are.
+\def musicStrumsDraw lead= {
+  \for\k{\range{1}{\skN}}{
+    \if {syS <= skTok[k] <= syE}
+      \set head = {musicStrumHead(k)}
+      \musicStrumDraw{lead + head + (musicStrumX(k) - head - msTokX[syS]) * msStretch}{\the{skWhat[k]}}
+    \fi}}
+
+// One strum with its middle at x: an arrow down or up, or the number of a string in a ring.
+\def musicStrumDraw x= what {
+  \if {what in \seq{d u}}
+    \set way = {\if {what = "u"}1\else -1\fi}
+    \set edge = {musicstrumheight / 2}
+    \set tip = {msStrumY + way * (edge - musicstrumrule / 2)}
+    \set foot = {msStrumY - way * edge}
+    \set side = {(musicstrumwidth - musicstrumrule) / 2}
+    \set barb = {tip - way * 1.25 * side}
+    \nofill\stroke{\msInk}\linewidth{musicstrumrule}\linecap{butt}\linejoin{round}
+    \if {musicstrumhead = "solid"}
+      \line{(x, foot) (x, barb)}
+      \fill{\msInk}
+      \polygon{(x - side, barb) (x, tip) (x + side, barb)}
+      \nofill
+    \else
+      \line{(x, foot) (x, tip)}
+      \linecap{round}
+      \polyline{(x - side, barb) (x, tip) (x + side, barb)}
+      \linecap{butt}
+    \fi
+  \else
+    \nofill\stroke{\msInk}\linewidth{musicbassrule}
+    \circle{(x, msStrumY) {(musicbasssize - musicbassrule) / 2}}
+    \levelwords{x}{msStrumY}{\color{\msInk}\musicbassstyle}{\what}
+  \fi}
 
 // ---- The stems and the beams ----------------------------------------------------
 // The second pass decides for every note which way its stem goes (msUpOf, 1 for up) and where it ends (msTipOf, in staff
@@ -1601,10 +2076,14 @@
 // name needs its own width and the gap before the next can begin.
 \def musicSpaceChord rest {
   \global\set spChRight {\spChW}
-  \musicNextChord{\rest}
-  \if {msNextChord = 1}
-    \set scw {\spChW}
-    \global\set spChNeed = {scw + musicchordgap}
+  \if {msBoxes = "on"}
+    \global\set spBoxEnd = {spX + spChW + musicchordboxgap}
+  \else
+    \musicNextChord{\rest}
+    \if {msNextChord = 1}
+      \set scw {\spChW}
+      \global\set spChNeed = {scw + musicchordgap}
+    \fi
   \fi
   \global\set spChW {0}}
 

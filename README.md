@@ -1,6 +1,7 @@
 # music
 
-The package `music` sets staff notation: a melody, with words under it and chord names over it.
+The package `music` sets staff notation: a melody, with words under it and chord names over it. For the guitar it can have chord
+boxes and strums over it too.
 
 ```text
 \use{music}
@@ -39,6 +40,8 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | `lyrics:` | the words, a syllable for each note | none |
 | `width:` | how wide the score is | as wide as its notes, and no wider than the line |
 | `scale:` | all of it larger or smaller, words too | `1` |
+| `chordboxes:` | `on` for a [chord box](#chord-boxes) in place of each chord name | `off` |
+| `strums:` | a row of [strums](#strums) over the staff | none |
 
 A score too long for a line is broken at its barlines, and goes on under it.
 
@@ -96,6 +99,75 @@ Syllables are parted by spaces, and the notes take them in order. Rests take non
 A name begins at the left edge of its note. A `b` and a `#` after the root become signs, and what follows the root is raised
 and smaller, as in G7, Cmaj7 and Gsus4. The bass after a slash, `F/C`, is as large as the root.
 
+## Chord boxes
+
+For a guitar, a box can stand in place of each name, with the name over it. The boxes are drawn by the package
+[chords](https://github.com/texish/chords), which the document loads too, and a project adds with `texish add chords`.
+
+```texish
+\use{music}
+\use{chords}
+\chordshape fingers:{. . 2 1 3 .} {A}{x 0 2 2 2 0}
+\chordshape fingers:{. 2 3 1 . .} {E}{0 2 2 1 0 0}
+
+\score chordboxes:on key:A time:4/4 lyrics:{Noth -- ing but the blood of Je -- sus.} {
+  "A" [ a8 a8 a8 b8 ] c'4 c'4 | "E" b2 "A" a2 ||
+}
+```
+
+`\chordshape` gives a chord its shape once, and every score after it uses it. It takes what `\chord` takes: the options
+`fingers:` and `barre:`, the name, and the frets from the thickest string to the thinnest, `0` for an open one and `x` for
+one that is not played.
+
+| Written | What it does |
+|---|---|
+| `\score chordboxes:on {…}` | boxes in this score; `off` for the names, where the setting asks for boxes |
+| `\set musicchordboxes {on}` | boxes in all scores from here on |
+| `\chordshape{N.C.}{}` | a name without frets stands alone |
+| `\chordbox{A}`, `\chordbox scale:0.8 {A}` | the box of a chord that has a shape, in the text |
+
+A box begins at the left edge of its note, as a name does. Notes and barlines move where two boxes would touch.
+
+## Strums
+
+`strums:` is a row of strums over the staff. It has a rhythm of its own, for the hand goes on while a note is held.
+
+```texish
+\score time:4/4 strums:{d4 d4 d8 u8 d4} {g2 b2 | a1 ||}
+```
+
+| Written | What it is |
+|---|---|
+| `d4` | a strum down, from the thickest string to the thinnest, toward the floor: an arrow that points down |
+| `u8` | a strum up |
+| `5b4` | a bass note: the number of its string in a ring, `1` for the thinnest string and `6` for the thickest |
+| `b4` | a bass note on the lowest string that the chord there sounds, by its `\chordshape` |
+| `r4` | no strum |
+
+The length is written as that of a note, with a dot too, and is a quarter if it is left out: `strums:{d d d d}`.
+
+Bars are parted by `|`. **When the notes have more bars, the strums begin again**, so one bar is enough for a pattern:
+
+| Written | In 4/4 |
+|---|---|
+| `strums:{d1}` | one strum in every bar |
+| `strums:{d d d d}` | one on every beat |
+| `strums:{b d d d}` | a bass note, and three strums |
+| `strums:{d1 \| d1 \| d1 \| d2 d2}` | one in each of three bars, and two in the fourth |
+
+```texish
+\use{music}
+\use{chords}
+\chordshape{A}{x 0 2 2 2 0}
+\chordshape{E}{0 2 2 1 0 0}
+
+\score key:A time:4/4 strums:{b d d d | b d b d} {"A" c'4 e'4 c'2 | "E" b2 "A" a2 ||}
+```
+
+A strum that comes while a note is held stands between that note and the next, as far along as the time goes. Where the
+strums need more room than the notes have, the notes move apart. After an upbeat the strums begin with the first whole bar;
+a first bar of strums that is as short as the upbeat stands over it.
+
 ## Settings
 
 Set them after `\use{music}` and before `\score`. A length in `em` goes by the type of the text, and a bare number is points.
@@ -121,6 +193,32 @@ Set a number or a word with `\set`, a length in `em` or a style with `\def`.
 | `musiclyricstyle` | style of the words | `drawingstyle` |
 | `musicchordstyle` | style of the chord names | `drawingstyle`, bold |
 | `musicchordsignstyle` | style of the flats and sharps in them | `musicfont`, 0.95em, bold |
+
+Of the chord boxes. The rest of a box goes by [the settings of chords](https://github.com/texish/chords#settings), as
+`chordstrings` for another instrument.
+
+| Name | What it is | Default |
+|---|---|---|
+| `musicchordboxes` | `on` for boxes in every score that does not say otherwise | `off` |
+| `musicchordboxscale` | the size of a box, as a part of one by `\chord` | `0.5` |
+| `musicchordboxstyle` | style of the name over a box. Its size is not that of the box: `\addto musicchordboxstyle {\fontsize{1.3em}}` makes the names alone larger | `musicchordstyle`, 1.1em |
+| `musicchordboxfrets` | how many frets are drawn, where a chord does not need more | `3` |
+| `musicchordboxgap` | the least space between two boxes | `0.6em` |
+
+Of the strums.
+
+| Name | What it is | Default |
+|---|---|---|
+| `musicstrumheight` | how long an arrow is | 2.1 times `musicgap` |
+| `musicstrumwidth` | how wide its head is | 1.2 times `musicgap` |
+| `musicstrumrule` | the thickness of its lines | 0.2 times `musicgap` |
+| `musicstrumhead` | `open`, a head of two strokes, or `solid`, a triangle | `open` |
+| `musicbasssize` | the ring of a bass note, across | 2.4 times `musicgap` |
+| `musicbassrule` | the thickness of that ring | 0.16 times `musicgap` |
+| `musicbassstyle` | style of the number in it | `drawingstyle`, 0.8em, bold |
+| `musicstrumgap` | the least space between two strums | `0.6em` |
+| `musicstrumrise` | from the highest line of the staff to the foot of the strums, more over high notes | 1.75 times `musicgap` |
+| `musicstrumsep` | from the strums to the chord names or boxes over them | `0.55em` |
 
 ## Messages
 
@@ -166,6 +264,48 @@ A tie to another pitch. For a slur write `( c4 d4 )`:
 
 ```text
 \score: the tie of 'c4-' goes to 'd4', and a tie joins two notes of one pitch; ( and ) make a slur (line 1, column 1):
+```
+
+A chord that is to have a box, and has no shape. Its name stands alone:
+
+```texish error
+\use{music}
+\use{chords}
+\score chordboxes:on {"D" d4 f4}
+```
+
+```text
+\score: the chord 'D' has no shape, and its name stands without a box; say before the score which frets it has: \chordshape{D}{…} (line 3, column 1):
+```
+
+Boxes without the package that draws them:
+
+```texish error
+\score chordboxes:on {"D" d4 f4}
+```
+
+```text
+\score: the package chords draws the boxes of chords, and it is not loaded: write \use{chords} (line 1, column 1):
+```
+
+A bar of strums that is not as long as the time, or without a time as the bar of the notes under it:
+
+```texish error
+\score time:3/4 strums:{d1} {g4 a4 b4 ||}
+```
+
+```text
+\score: bar 1 of the strums lasts 4/4, and the time is 3/4 (line 1, column 25):
+```
+
+A bass note whose string is not known. Write `5b4`, or give the chord a shape:
+
+```texish error
+\score strums:{b4 d4} {"A" a2}
+```
+
+```text
+\score: the bass note 'b4' needs its string, as in 5b4, or a chord with a \chordshape before it, whose lowest string it takes (line 1, column 1):
 ```
 
 ## What it does not do
