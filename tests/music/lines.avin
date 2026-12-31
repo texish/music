@@ -85,7 +85,7 @@ tooWide()
 scaleOption()
   measured(options: string) -> Vector[real] =
     val source =
-      s"\\setbox b \\hbox{\\score$options{c d e}}\\set wide {\\wd b}\\set high {\\ht b}"
+      s"\\setbox whole \\hbox{\\score$options{c d e}}\\set wide {\\wd whole}\\set high {\\ht whole}"
     val done = using("music", source)
     ["wide", "high"].map(name -> done.value(name).toString.stripSuffix("pt").toReal)
   for (small, plain) in measured("[scale=0.5]").zip(measured("")) do
