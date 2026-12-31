@@ -51,7 +51,7 @@ private assertPlaces(found: Vector[real], wanted: Vector[real])
 unasked()
   val song = "\\score[lyrics=one two]{!p \"A\" c \"E\" d |}"
   assertSame(musicIn(shapes + song), musicIn(song))
-  assertSame(musicIn(s"$shapes\\score[chordboxes=off]{\"A\" c}"), score("\"A\" c"))
+  assertSame(musicIn(s"$shapes\\score[chordboxes=false]{\"A\" c}"), score("\"A\" c"))
 
 @test("a chord box is in the place of the name, and its left edge on that of the head")
 boxPlaces()
@@ -66,7 +66,7 @@ boxPlaces()
 boxesForAll()
   val all = shapes + raw"\set musicchordboxes {true}"
   assertSame(musicIn(s"$all\\score{\"A\" c}"), boxed("\"A\" c"))
-  assertSame(musicIn(s"$all\\score[chordboxes=off]{\"A\" c}"), score("\"A\" c"))
+  assertSame(musicIn(s"$all\\score[chordboxes=false]{\"A\" c}"), score("\"A\" c"))
 
 @test("two boxes never touch, whether the second is on the next note or on a later one")
 boxesApart()
@@ -134,7 +134,7 @@ boxMistakes()
   )
   assertEq(
     failureOf(raw"\score[chordboxes=yes]{c}"),
-    raw"\score: chordboxes is true or false, not 'yes'",
+    raw"\score: chordboxes is true or false, not 'yes'; it is written [chordboxes]",
   )
   assertEq(
     failureOf(raw"\usepackage{chords}\chordbox{D}"),
