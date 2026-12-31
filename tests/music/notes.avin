@@ -84,7 +84,7 @@ timeSignature()
 
 @test("a key of sharps has them in their order and places, before the notes")
 sharpKey()
-  val drawn = musicIn(raw"\score[key=D]{c d}")
+  val drawn = musicIn(raw"\score[time=none, key=D]{c d}")
   val sharps = stamped(drawn, sharpSign)
   assertEq(sharps.map(_.y), [62.0, 50.0])
   assert(sharps(0).x < sharps(1).x < heads(drawn)(0).x)
@@ -92,13 +92,13 @@ sharpKey()
 @test("a key of flats has them in their places")
 flatKey()
   assertEq(
-    stamped(musicIn(raw"\score[key=Eb]{c}"), flatSign).map(_.y),
+    stamped(musicIn(raw"\score[time=none, key=Eb]{c}"), flatSign).map(_.y),
     [46.0, 58.0, 42.0],
   )
 
 @test("the glyphs are all of the music font a document chooses")
 chosenMusicFont()
-  val faces = musicIn(raw"\set musicfont {petaluma}\score{c d}") flatMap match
+  val faces = musicIn(raw"\set musicfont {petaluma}\score[time=none]{c d}") flatMap match
     PictureOp.Place(box, _, _, _) -> stampOf(box).map(_.font.typeface)
     _ -> None
   assertEq(faces.distinct, ["petaluma"])
@@ -132,8 +132,8 @@ repeatDots()
 
 @test("the alto clef has middle C on the middle line")
 altoClef()
-  assertEq(stampsIn(musicIn(raw"\score[clef=alto]{c d}"))(0).code, cClef)
-  assertEq(heads(musicIn(raw"\score[clef=alto]{c}"))(0).y, 46.0)
+  assertEq(stampsIn(musicIn(raw"\score[time=none, clef=alto]{c d}"))(0).code, cClef)
+  assertEq(heads(musicIn(raw"\score[time=none, clef=alto]{c}"))(0).y, 46.0)
 
 @test("a space at the end of a score is no note")
 spaceAtEnd()
@@ -167,7 +167,59 @@ slurSide()
   peak(notes: string) -> real = arcsOf(score(notes))(0).low(1).1
   assert(peak("( c d e )") < footLine)
   assert(peak("( c' d' e' )") > topLine)
-  assert(peak("( b8 g8 )") > topLine)
+  val mixed = score("( b8 g8 )")
+  assert(arcsOf(mixed)(0).low(1).1 > heads(mixed)(0).y + 8.0)
+
+@test(
+  "a slur begins after a stem that goes up and ends before one, by the heads and within the staff"
+)
+slurByHeads()
+  // half a head is 3, and a stem that goes up is at the right of it
+  for (notes, from, to) in [("( a b )", 8.8, 3.0), ("( b a )", 3.0, 3.9), ("( c'4 g4 )", 3.0, 3.9)]
+    val drawn = score(notes)
+    val curve = arcsOf(drawn)(0).points
+    val at = heads(drawn)
+    assertNear(curve.head.0 - at(0).x, from, 0.001)
+    assertNear(curve.last.0 - at(1).x, to, 0.001)
+    // 1.2 staff spaces from a head on a line, 1.05 from one in a space
+    for (end, head) in [(curve.head, at(0)), (curve.last, at(1))]
+      val apart =
+        if levelLines(drawn).exists(line -> (line.from.1 - head.y).abs < 0.001) then 9.6 else 8.4
+      assertNear(end.1 - head.y, apart, 0.001)
+    assert(curve.map(_.1).max < topLine)
+  // over a flag it begins, and over a beam it does both, above the end of the stem
+  for notes in ["( g8 b8 )", "( [ g8 a8 ] c'4 )"]
+    val drawn = score(notes)
+    val curve = arcsOf(drawn)(0).points
+    assertNear(curve.head.0 - heads(drawn)(0).x, 3.0, 0.001)
+    assert(curve.head.1 > uprightLines(drawn).map(_.to.1).max)
+
+@test("the top of a slur or a tie crosses a line of the staff or stands clear of it")
+slurOffLines()
+  for notes in [
+    "( b b )",
+    "( c' c' )",
+    "( a c' )",
+    "( c' a )",
+    "( d' g )",
+    "( g b )",
+    "c'- c'",
+    "b- b",
+    "a- a",
+  ]
+    val curve = arcsOf(score(notes))(0).points.map(_.1)
+    for line in levelLines(score("g")).map(_.from.1).distinct
+      for edge in [curve.max, curve.min] do
+        if edge != curve.head and edge != curve.last
+          assert((edge - line).abs > 0.19 * 8.0, s"$notes: $edge by $line")
+
+@test("a slur over a leap is a bow as high over the line between its ends as one over a step")
+slurLeans()
+  bow(notes: string) -> real =
+    val arc = arcsOf(score(notes))(0)
+    val middle = arc.points(arc.points.length / 2)
+    middle.1 - (arc.points.head.1 + arc.points.last.1) / 2.0
+  assertNear(bow("( c' c''' )"), bow("( b' c'' )"), 0.4)
 
 // The flags are as high as those of a real font are at this size. The stem is as long as the flag and three quarters
 // of a space, 6, and never shorter than 3.5 spaces.
@@ -178,7 +230,7 @@ flaggedStem()
     (flagSixteenthDown, GlyphExtents(6.0, 0.0, 6.0, 30.0, 0.0)),
   ))
   stem(note: string) -> real =
-    val line = uprightLines(musicIn(s"\\score{$note}", fonts))(0)
+    val line = uprightLines(musicIn(s"\\score[time=none]{$note}", fonts))(0)
     (line.to.1 - line.from.1).abs
   assertNear(stem("c'8") - stem("c'4"), 32.0 - 3.5 * 8.0, 0.001)
   assertNear(stem("c'16") - stem("c'4"), 36.0 - 3.5 * 8.0, 0.001)
@@ -217,13 +269,13 @@ hairpinEnds()
 @test("a score with nothing in it is an error that names the command")
 emptyScore()
   val done = start(PackageFiles())
-  done.read(raw"\usepackage{music}\score{}")
+  done.read(raw"\usepackage{music}\score[time=none]{}")
   assertEq(done.failure.0, raw"\score: there are no notes in it")
 
 @test("what is wrong with a note is said of the note, at the score")
 badNotes()
   problem(notes: string) -> (string, string) =
-    attempted("music", s"text \\score{$notes}").failure
+    attempted("music", s"text \\score[time=none]{$notes}").failure
   val noLetter =
     "is no note: after its accidental, if it has one, comes a letter from a to g, or r for a rest"
   assertEq(problem("d_").0, raw"\score: the note 'd_' has '_' in it, which means nothing there")
@@ -239,7 +291,10 @@ badNotes()
   )
   assertEq(problem("c4 [ d8 q8 ]").0, raw"\score: 'q8' " + noLetter)
   assert(problem("d_").1 endsWith ":6", problem("d_").1)
-  assertEq(attempted("music", raw"\score{+c'16. -d,, nb8 r4 e32>!}").error.map(_.message), None)
+  assertEq(
+    attempted("music", raw"\score[time=none]{+c'16. -d,, nb8 r4 e32>!}").error.map(_.message),
+    None,
+  )
 
 // The words are 0.8 of their size, 10, below the lowest ink and half a staff space more.
 @test("words under a slur keep clear of its arc, and no further from it than of any other ink")
@@ -255,14 +310,14 @@ slurRoom()
     "( g d e f g )",
     "( c! d! )",
   ] do
-    val drawn = musicIn(s"\\score[lyrics=la la]{$notes}")
+    val drawn = musicIn(s"\\score[time=none, lyrics=la la]{$notes}")
     assertNear(labelsIn(drawn)(0).y, arcsOf(drawn)(0).span.0 - 4.0 - 8.0, 0.001)
 
-@test("the name of a chord over a slur is half a staff space clear of its arc")
+@test("the name of a chord over a slur is three fifths of a staff space clear of its arc")
 slurRoomAbove()
   for notes in ["( a' b' )", "( a' a' )", "( a' c'' b' )", "( c'' g'' c'' )"] do
-    val drawn = musicIn(s"\\score{\"G\" $notes}")
-    assertNear(labelsIn(drawn)(0).y, arcsOf(drawn)(0).span.1 + 4.0, 0.001)
+    val drawn = musicIn(s"\\score[time=none]{\"G\" $notes}")
+    assertNear(labelsIn(drawn)(0).y, arcsOf(drawn)(0).span.1 + 4.8, 0.001)
 
 // The points of the slurs of a score, close to one another along the middle of each.
 private slurPoints(ops: Vector[PictureOp]) -> Vector[Vector[Point]] = arcsOf(ops).map(_.points)
@@ -303,11 +358,11 @@ slurIsFlat()
 
 @test("a slur with nothing in its way ends near its notes, 1.4 staff spaces under its control points or a quarter of its width")
 slurUsual()
-  for notes in ["( c' c' )", "( c' d' c' )", "( g' c' g' )", "( c' c' c' c' c' )"]
+  for notes in ["( b' b' )", "( b' c'' b' )", "( d'' b' d'' )", "( b' b' b' b' b' )"]
     val drawn = score(notes)
     val curve = slurPoints(drawn)(0)
-    assertNear(curve.head.1 - heads(drawn)(0).y, 8.8, 0.001)
-    assertNear(curve.last.1 - heads(drawn).last.y, 8.8, 0.001)
+    assertNear(curve.head.1 - heads(drawn)(0).y, 8.4, 0.001)
+    assertNear(curve.last.1 - heads(drawn).last.y, 8.4, 0.001)
     val usual = 1.4 * 8.0 min (curve.last.0 - curve.head.0) / 4.0
     assertNear(curve.map(_.1).max - curve.head.1, 0.75 * usual, 0.001)
 
@@ -335,7 +390,7 @@ slurClearsMarks()
 // The first line ends in the slur, and the second goes on with it.
 @test("each part of a slur that is cut at the end of a line is clear of the notes in its line")
 slurPartsClear()
-  val lines = scoreBoxes(raw"\set musicwidth {150}\score{c ( g c g | c g c ) g |}")
+  val lines = scoreBoxes(raw"\set musicwidth {150}\score[time=none]{c ( g c g | c g c ) g |}")
   assertEq(lines.length, 2)
   for line in lines
     val drawn = opsOf(line)
@@ -354,44 +409,43 @@ slurMistakes()
     ("c ( d e", "there is a ( with no ) after it"),
     ("c d ) e", "there is a ) with no ( before it"),
   ]
-    val done = using("music", s"\\score{$notes}")
+    val done = using("music", s"\\score[time=none]{$notes}")
     assertEq(done.warnings.length, 1, notes)
     assert(done.warnings.head contains s"\\score: $said", notes)
     assertEq(curves(opsOf(firstPicture(done))), 0, notes)
-  assertEq(using("music", raw"\score{( c d ) ( e | f )}").warnings, [])
+  assertEq(using("music", raw"\score[time=none]{( c d ) ( e | f )}").warnings, [])
 
 @test("a slur over the end of a line goes to the end of its staff and on from before the next note, on one side")
 slurOverLines()
   ends(box: Box) -> Vector[(real, real, real)] =
     arcsOf(opsOf(box)).map(arc -> (arc.low(0).0, arc.low(3).0, arc.low(1).1 - arc.low(0).1))
-  val lines = scoreBoxes(raw"\set musicwidth {140}\score{c d e ( c | c' ) d e f |}")
+  val lines = scoreBoxes(raw"\set musicwidth {140}\score[time=none]{c d e ( c | c' ) d e f |}")
   assertEq(lines.length, 2)
   val (first, second) = (ends(lines(0))(0), ends(lines(1))(0))
   assertNear(first.1, levelLines(opsOf(lines(0))).map(_.to.0).max, 0.001)
-  assertNear(first.0, heads(opsOf(lines(0)))(3).x + 3.0, 0.001)
+  assertNear(first.0, heads(opsOf(lines(0)))(3).x + 8.8, 0.001)
   assert(second.0 < heads(opsOf(lines(1)))(0).x)
   assert(first.2 > 0.0 and second.2 > 0.0)
 
 @test("the measures of a score go by musicgap until they are set themselves")
 measuresFollow()
-  val source = "\\score[lyrics=la la]{\"G\" g g}"
+  val source = "\\score[time=none, lyrics=la la]{\"G\" g g}"
   val small = musicIn(raw"\set musicgap {4}" + source)
   val lines = levelLines(small).map(_.from.1)
   val (foot, top) = (lines.min, lines.max)
   assertNear(top - foot, 16.0, 0.001)
   val notes = heads(small)
   assertNear(notes(0).x, 20.0, 0.001)
-  assertNear(labelsIn(small).map(_.y).max - top, 11.0, 0.001)
+  assertNear(labelsIn(small).map(_.y).max - top, 4.4, 0.001)
   assertNear(foot - labelsIn(small).map(_.y).min, 13.0, 0.001)
-  val bare = musicIn(raw"\set musicgap {4}\score{g g}")
+  val bare = musicIn(raw"\set musicgap {4}\score[time=none]{g g}")
   assertNear(heads(bare)(1).x - heads(bare)(0).x, 22.0, 0.001)
   assertNear(levelLines(bare).map(_.from.1).min, 15.0, 0.001)
-  // a quarter is 3.1 staff spaces from the next, where nothing says otherwise
-  val plain = heads(opsOf(firstPicture(using("music", raw"\set musicgap {8}\score{g g}"))))
-  assertNear(plain(1).x - plain(0).x, 24.8, 0.001)
-  val set = musicIn(
-    raw"\set musicnote {30}\set musicleft {50}\set musicpad {40}\set musicgap {4}\score{g g}"
-  )
+  // a quarter is 3 staff spaces from the next, where nothing says otherwise
+  val plain =
+    heads(opsOf(firstPicture(using("music", raw"\set musicgap {8}\score[time=none]{g g}"))))
+  assertNear(plain(1).x - plain(0).x, 24.0, 0.001)
+  val set = musicIn(raw"\set musicnote {30}\set musicleft {50}\set musicpad {40}\set musicgap {4}\score[time=none]{g g}")
   assertNear(heads(set)(0).x, 50.0, 0.001)
   assertNear(heads(set)(1).x - heads(set)(0).x, 30.0, 0.001)
   assertNear(levelLines(set).map(_.from.1).min, 40.0, 0.001)
@@ -455,7 +509,7 @@ barlineEnds()
 wholeLedger()
   val fonts = ScoreFonts(Map((wholeHead, GlyphExtents(10.0, 0.0, 10.0, 4.0, 4.0))))
   for (note, width) in [("c1", 10.0), ("c2", 6.0)]
-    val drawn = musicIn(s"\\score{$note}", fonts)
+    val drawn = musicIn(s"\\score[time=none]{$note}", fonts)
     val line = levelLines(drawn).find(_.from.1 < footLine).get
     assertNear(line.from.0, heads(drawn)(0).x - 3.2, 0.001)
     assertNear(line.to.0, heads(drawn)(0).x + width + 3.2, 0.001)
@@ -486,19 +540,19 @@ fermataOverSlur()
 roomForEverything()
   val close = raw"\set musicpad {0}\set musiclyricdrop {0}\set musicchordrise {0}"
   for source in [
-    raw"\score{b g}",
-    raw"\score[clef=bass, key=E]{b, g,}",
-    raw"\score[clef=tenor, key=C#]{b, g,}",
+    raw"\score[time=none]{b g}",
+    raw"\score[time=none, clef=bass, key=E]{b, g,}",
+    raw"\score[time=none, clef=tenor, key=C#]{b, g,}",
     raw"\score[clef=alto, key=Cb, time=12/8]{b}",
     raw"\score[time=C]{b1}",
-    raw"\score[lyrics=gyp]{b}",
-    "\\score{\"Bb7sus4/F#\" b}",
-    raw"\score{b !sfzfzfz g}",
-    raw"\score{g !fffffff b | c}",
+    raw"\score[time=none, lyrics=gyp]{b}",
+    "\\score[time=none]{\"Bb7sus4/F#\" b}",
+    raw"\score[time=none]{b !sfzfzfz g}",
+    raw"\score[time=none]{g !fffffff b | c}",
   ]
     val done = using("music", s"$eightWide$close$source")
     assertEq(done.warnings, [], source)
   // The first sharp is on the top line and goes 8 above it, and the stem of the note goes 12 below the staff. Both have half a
   // space to spare.
-  val sharp = firstPicture(using("music", eightWide + close + raw"\score[key=G]{b}"))
+  val sharp = firstPicture(using("music", eightWide + close + raw"\score[time=none, key=G]{b}"))
   assertNear(sharp.height, (4.0 + 12.0) + 32.0 + (8.0 + 4.0), 0.001)

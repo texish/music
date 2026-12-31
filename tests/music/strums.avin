@@ -15,7 +15,7 @@ private val shapes =
 private val strumGap = 6.0
 private val boxGap = 6.0
 private val arrowWidth = 9.6
-private val arrowHeight = 16.8
+private val arrowHeight = 16.0
 private val ringSize = 19.2
 
 // An arrow over the staff: where its tip is, and whether it points down.
@@ -29,10 +29,10 @@ private arrows(ops: Vector[PictureOp]) -> Vector[Arrow] =
 private middles(ops: Vector[PictureOp]) -> Vector[real] = heads(ops).map(_.x + 3.0)
 
 private strummed(strums: string, notes: string, options: string = "") -> Vector[PictureOp] =
-  musicIn(s"\\score$options[strums=$strums]{$notes}")
+  musicIn(s"\\score${inNoTime(options)}[strums=$strums]{$notes}")
 
 private boxed(notes: string, options: string = "") -> Vector[PictureOp] =
-  musicIn(s"$shapes\\score[chordboxes]$options{$notes}")
+  musicIn(s"$shapes\\score[chordboxes]${inNoTime(options)}{$notes}")
 
 private overStaff(ops: Vector[PictureOp]) -> Vector[Label] = labelsIn(ops).filter(_.y > topLine)
 
@@ -49,9 +49,9 @@ private assertPlaces(found: Vector[real], wanted: Vector[real])
 
 @test("a score that asks for no boxes is the same whether chords have shapes or not")
 unasked()
-  val song = "\\score[lyrics=one two]{!p \"A\" c \"E\" d |}"
+  val song = "\\score[time=none, lyrics=one two]{!p \"A\" c \"E\" d |}"
   assertSame(musicIn(shapes + song), musicIn(song))
-  assertSame(musicIn(s"$shapes\\score[chordboxes=false]{\"A\" c}"), score("\"A\" c"))
+  assertSame(musicIn(s"$shapes\\score[time=none, chordboxes=false]{\"A\" c}"), score("\"A\" c"))
 
 @test("a chord box is in the place of the name, and its left edge on that of the head")
 boxPlaces()
@@ -59,14 +59,15 @@ boxPlaces()
   val (boxes, notes) = (overStaff(drawn), heads(drawn))
   assertPlaces(boxes.map(_.x), [notes(0).x, notes(2).x])
   assert(boxes.forall(_.box.ascent > 25.0))
-  val plain = scoreBoxes("\\score{\"A\" c}")(0)
-  assert(scoreBoxes(s"$shapes\\score[chordboxes]{\"A\" c}")(0).ascent > plain.ascent + 15.0)
+  val plain = scoreBoxes("\\score[time=none]{\"A\" c}")(0)
+  assert(scoreBoxes(s"$shapes\\score[time=none, chordboxes]{\"A\" c}")(0).ascent
+    > plain.ascent + 10.0)
 
 @test("the setting asks for boxes in all scores, and the option of a score comes before it")
 boxesForAll()
   val all = shapes + raw"\set musicchordboxes {true}"
-  assertSame(musicIn(s"$all\\score{\"A\" c}"), boxed("\"A\" c"))
-  assertSame(musicIn(s"$all\\score[chordboxes=false]{\"A\" c}"), score("\"A\" c"))
+  assertSame(musicIn(s"$all\\score[time=none]{\"A\" c}"), boxed("\"A\" c"))
+  assertSame(musicIn(s"$all\\score[time=none, chordboxes=false]{\"A\" c}"), score("\"A\" c"))
 
 @test("two boxes never touch, whether the second is on the next note or on a later one")
 boxesApart()
@@ -90,7 +91,7 @@ boxBeforeBarline()
   // within a line it may go on over the barline
   val within = boxed("c \"A\" d8 | e")
   assert(overStaff(within)(0).x + box.box.width > barlines(within)(0).from.0)
-  val whole = scoreBoxes(s"$shapes\\score[chordboxes]{c \"A\" d8}")(0)
+  val whole = scoreBoxes(s"$shapes\\score[time=none, chordboxes]{c \"A\" d8}")(0)
   val last = overStaff(opsOf(whole))(0)
   assert(last.x + last.box.width <= whole.width + 0.001)
 
@@ -98,7 +99,7 @@ boxBeforeBarline()
   "a chord without a shape has its name and a warning, once in a score, that says what to write"
 )
 noShape()
-  val source = s"$eightWide$shapes\\score[chordboxes]{\"D\" c2 \"D\" d2 \"A\" e2}"
+  val source = s"$eightWide$shapes\\score[time=none, chordboxes]{\"D\" c2 \"D\" d2 \"A\" e2}"
   val done = using("music", source)
   assertEq(done.warnings.length, 1)
   assert(
@@ -117,12 +118,12 @@ raisedNames()
   assertNear(alone(0).y, alone(1).y, 0.001)
   val shaped = shapes + raw"\chordshape{A7}{x 0 2 0 2 0}"
   heightOf(name: string) -> real =
-    scoreBoxes(s"$shaped\\score[chordboxes]{\"$name\" c}")(0).ascent
+    scoreBoxes(s"$shaped\\score[time=none, chordboxes]{\"$name\" c}")(0).ascent
   assert(heightOf("A7") > heightOf("A") + 1.0)
 
 @test("a chord whose shape has no frets has its name alone, without a warning")
 noChord()
-  val source = s"$shapes\\chordshape{N.C.}{}\\score[chordboxes]{\"N.C.\" c \"A\" d}"
+  val source = s"$shapes\\chordshape{N.C.}{}\\score[time=none, chordboxes]{\"N.C.\" c \"A\" d}"
   assertEq(warningsOf(source), [])
   // as one word, with nothing in it raised
   assertEq(chordNames(musicIn(source))(0).map(p -> (p.text, p.rise)), [("N.C.", 0.0)])
@@ -130,11 +131,11 @@ noChord()
 @test("boxes without the package chords, and a wrong word for them, are errors that say what to do")
 boxMistakes()
   assertEq(
-    failureOf("\\score[chordboxes]{\"A\" c}"),
+    failureOf("\\score[time=none, chordboxes]{\"A\" c}"),
     raw"\score: the package chords draws the boxes of chords, and it is not loaded: write \usepackage{chords}",
   )
   assertEq(
-    failureOf(raw"\score[chordboxes=yes]{c}"),
+    failureOf(raw"\score[time=none, chordboxes=yes]{c}"),
     raw"\score: chordboxes is true or false, not 'yes'; it is written [chordboxes]",
   )
   assertEq(
@@ -149,10 +150,10 @@ boxMistakes()
 
 @test("chords may be loaded after music, and a shape holds to the end of its group")
 shapeScope()
-  assertEq(warningsOf(s"{$shapes\\score[chordboxes]{\"A\" c}}"), [])
+  assertEq(warningsOf(s"{$shapes\\score[time=none, chordboxes]{\"A\" c}}"), [])
   val after =
     warningsOf(raw"\usepackage{chords}{\chordshape{A}{x 0 2 2 2 0}}"
-      + "\\score[chordboxes]{\"A\" c}")
+      + "\\score[time=none, chordboxes]{\"A\" c}")
   assertEq(after.length, 1)
 
 @test("a chord box in the text is that which chord draws")
@@ -199,13 +200,13 @@ handedShape()
 @test("the scale of a box makes the box larger, and the size of the name over it is its own")
 boxSettings()
   boxIn(settings: string) -> Box =
-    val source = s"$shapes$settings\\score[chordboxes]{\"A\" c}"
+    val source = s"$shapes$settings\\score[time=none, chordboxes]{\"A\" c}"
     val drawn = musicIn(source, CatalogueFonts().fonts)
     overStaff(drawn)(0).box
   val plain = boxIn("")
   assert(boxIn(raw"\set musicchordboxscale {0.8}").width > 1.5 * plain.width)
   assertNear(boxIn(raw"\addto\musicchordboxstyle{\fontsize{12}}").width, plain.width, 0.001)
-  assert(boxIn(raw"\addto\musicchordboxstyle{\fontsize{16}}").ascent > plain.ascent)
+  assert(boxIn(raw"\addto\musicchordboxstyle{\fontsize{30}}").ascent > plain.ascent)
   // a fret more is as high as a fret, at the scale of the box
   assertNear(boxIn(raw"\set musicchordboxfrets {4}").ascent, plain.ascent + 0.5 * 15.5, 0.001)
 
@@ -242,7 +243,7 @@ upStrums()
   assertPlaces(arrows(drawn).map(_.x), [at(0), at(1), at(3)])
   // both are as long as each other, in one row
   val (down, up) = (arrows(drawn)(0).tip, arrows(drawn)(1).tip)
-  assertNear(up - down, arrowHeight - 1.6, 0.001)
+  assertNear(up - down, arrowHeight - 1.04, 0.001)
 
 @test("notes give the strums over them the room that they need, and no more")
 strumRoom()
@@ -250,7 +251,7 @@ strumRoom()
   val at = arrows(drawn).map(_.x)
   for (a, b) in at.zip(at drop 1) do assert(b - a >= arrowWidth + strumGap - 0.001)
   assertNear(at(1) - at(0), arrowWidth + strumGap, 0.001)
-  assertNear(heads(strummed("d2 d2", "g2 a2"))(1).x - 40.0, 2.0 * 22.0, 0.001)
+  assertNear(heads(strummed("d2 d2", "g2 a2"))(1).x - 40.0, 1.4 * 22.0, 0.001)
   // the last one is before the barline
   val shut = strummed("d8 u8 d8 u8", "g2 |")
   val bar = uprightLines(shut).filter(s -> s.from.1 < footLine and s.to.1 > topLine)(0)
@@ -268,6 +269,33 @@ evenStrums()
     assert(beat >= 2.0 * (arrowWidth + strumGap) - 0.001)
     for (x, k) in at.zipWithIndex do
       assertNear(x - at(0), beat * (3.0 * real(k / 4) + times(k rem 4)), 0.001)
+
+@test("strums stand close over the staff, over all that is under them, and the names close over the strums")
+strumHeights()
+  foot(ops: Vector[PictureOp]) -> real =
+    arrows(ops).map(a -> if a.down then a.tip - 0.52 else a.tip + 0.52 - arrowHeight).min
+  assertNear(foot(strummed("d d", "e e")) - topLine, 0.6 * 8.0, 0.001)
+  // a high note, whose head goes half a space over its middle
+  val high = strummed("d d", "e c''")
+  assertNear(foot(high) - heads(high)(1).y, 4.0 + 0.6 * 8.0, 0.001)
+  // the end of a stem at the side of the arrow, and a beam under it
+  assertNear(foot(strummed("d d", "a a")), uprightLines(score("a a")).map(_.to.1).max + 0.8, 0.001)
+  val beamed = strummed("d8 d8", "[ a8 a8 ]")
+  assert(foot(beamed) >= beams(beamed)(0).from.1 + beamWidth / 2.0 + 0.6 * 8.0 - 0.001)
+  // what no strum is over does not lift them
+  assertNear(foot(strummed("r4 d", "c'' e")) - topLine, 0.6 * 8.0, 0.001)
+  val named = strummed("d d", "\"G\" e e")
+  assertNear(overStaff(named)(0).y, foot(named) + arrowHeight + 0.6 * 8.0, 0.001)
+  assertNear(overStaff(score("\"G\" e e"))(0).y, topLine + 1.1 * 8.0, 0.001)
+
+@test("a chord box or a name over several strums leaves them even")
+evenUnderBox()
+  val drawn = musicIn(
+    s"$shapes\\score[time=none, chordboxes, strums=d d d d]{\"A\" g g \"E\" g g}",
+    CatalogueFonts().fonts,
+  )
+  val at = arrows(drawn).map(_.x)
+  assertNear(at(1) - at(0), at(2) - at(1), 0.001)
 
 @test("strums that are close in time make a quarter longer, though not past 1.6 times musicnote")
 longestQuarter()
@@ -292,7 +320,7 @@ strumsAfterUpbeat()
 @test("a bar of strums that is too long or too short for the notes is warned of once")
 strumBars()
   said(options: string, strums: string, notes: string) -> Vector[string] =
-    warningsOf(s"\\score$options[strums=$strums]{$notes}")
+    warningsOf(s"\\score${inNoTime(options)}[strums=$strums]{$notes}")
   val timed = said("[time=4/4]", "d1 | d2 d4", "g1 | a1 | b1 | c1 ||")
   assertEq(timed.length, 1, timed.toString)
   assert(
@@ -309,13 +337,13 @@ strumBars()
 
 @test("strums of more bars than the notes have, or that do not come out even, are warned of")
 strumsUneven()
-  val over = warningsOf(raw"\score[strums=d1 | d1 | d1]{g1 | a1 ||}")
+  val over = warningsOf(raw"\score[time=none, strums=d1 | d1 | d1]{g1 | a1 ||}")
   assertEq(over.length, 1)
   assert(
     over(0) contains raw"\score: the strums are 3 bars, and the notes have 2; what is over is left out",
     over(0),
   )
-  val under = warningsOf(raw"\score[strums=d1 | d1]{g1 | a1 | b1 ||}")
+  val under = warningsOf(raw"\score[time=none, strums=d1 | d1]{g1 | a1 | b1 ||}")
   assertEq(under.length, 1)
   assert(
     under(0) contains raw"\score: the strums are 2 bars, and the notes have 3; they begin again, and the last time not all are used",
@@ -331,16 +359,17 @@ bassNotes()
   assertEq(rings.length, 1)
   val (x, y, radius) = rings(0)
   assertNear(x, at(0), 0.001)
-  assertNear(radius, (ringSize - 1.28) / 2.0, 0.001)
+  assertNear(radius, (ringSize - 1.04) / 2.0, 0.001)
   assertEq(overStaff(drawn).map(_.text), ["5"])
   // the arrows have their middles on that of the ring
-  assertNear(arrows(drawn)(0).tip + arrowHeight / 2.0 - 0.8, y, 0.001)
-  val large = musicIn(raw"\set musicbasssize {30}\score[strums=5b]{g}")
-  assertNear(arcsIn(large)(0).2, 14.36, 0.001)
+  assertNear(arrows(drawn)(0).tip + arrowHeight / 2.0 - 0.52, y, 0.001)
+  val large = musicIn(raw"\set musicbasssize {30}\score[time=none, strums=5b]{g}")
+  assertNear(arcsIn(large)(0).2, 14.48, 0.001)
 
 @test("a bass note without a string is on the lowest that its chord sounds")
 bassOfChord()
-  val drawn = musicIn(s"$shapes\\score[strums=b4 d4 b4 d4]{\"A\" g2 \"E\" a2 | b1 | \"A\" g1 ||}")
+  val drawn =
+    musicIn(s"$shapes\\score[time=none, strums=b4 d4 b4 d4]{\"A\" g2 \"E\" a2 | b1 | \"A\" g1 ||}")
   assertEq(
     overStaff(drawn).map(_.text).filter(_ != "A").filter(_ != "E"),
     ["5", "6", "6", "6", "5", "5"],
@@ -349,18 +378,18 @@ bassOfChord()
 @test("a bass note on a string that is not there, or of no known string, is an error")
 bassMistakes()
   assertEq(
-    failureOf(raw"\usepackage{chords}\score[strums=7b]{g}"),
+    failureOf(raw"\usepackage{chords}\score[time=none, strums=7b]{g}"),
     raw"\score: the bass note '7b' is on string 7, and there are 6 strings, of which 1 is the thinnest",
   )
   // without the package chords the first shape says how many there are
   assertEq(
-    failureOf(raw"\chordshape{C}{0 0 0 3}\score[strums=5b]{g}"),
+    failureOf(raw"\chordshape{C}{0 0 0 3}\score[time=none, strums=5b]{g}"),
     raw"\score: the bass note '5b' is on string 5, and there are 4 strings, of which 1 is the thinnest",
   )
-  assertEq(warningsOf(raw"\score[strums=6b]{g}"), [])
+  assertEq(warningsOf(raw"\score[time=none, strums=6b]{g}"), [])
   for notes in ["g", "\"D\" g"] do
     assertEq(
-      failureOf(s"\\score[strums=b4]{$notes}"),
+      failureOf(s"\\score[time=none, strums=b4]{$notes}"),
       raw"\score: the bass note 'b4' needs its string, as in 5b4, or a chord with a \chordshape before it, whose lowest string it takes",
     )
 
@@ -368,11 +397,11 @@ bassMistakes()
 strumMistakes()
   for tok in ["x", "4", "d4x", "5d", "d..", "db"] do
     assertEq(
-      failureOf(s"\\score[strums=$tok]{g}"),
+      failureOf(s"\\score[time=none, strums=$tok]{g}"),
       s"\\score: '$tok' is no strum: write d, u, b or r, for down, up, a bass note or none, and its length, as in d4; before a b may stand its string, as in 5b4",
     )
   assertEq(
-    failureOf(raw"\score[strums=d3]{g}"),
+    failureOf(raw"\score[time=none, strums=d3]{g}"),
     raw"\score: the strum 'd3' has the length 3, and a length is 1, 2, 4, 8, 16, 32, 64 or 128",
   )
 
@@ -393,7 +422,7 @@ highNotes()
 @test("a scale makes the boxes and the strums smaller with the score")
 scaled()
   measured(options: string) -> Vector[real] =
-    val score = s"\\score[chordboxes, strums=d u]$options{\"A\" g \"E\" a}"
+    val score = s"\\score[chordboxes, strums=d u]${inNoTime(options)}{\"A\" g \"E\" a}"
     val done =
       using("music", s"$shapes\\setbox b \\hbox{$score}\\set wide {\\wd b}\\set high {\\ht b}")
     ["wide", "high"].map(name -> done.value(name).toString.stripSuffix("pt").toReal)
@@ -402,23 +431,21 @@ scaled()
 
 @test("each line of a long score has its own strums, as far apart as its notes")
 strumsOnLines()
-  val lines = scoreBoxes(
-    raw"\set musicwidth {260}\score[strums=d2 u2]{g2 a2 | b2 a2 | g2 a2 | b2 a2 | g2 a2 |}"
-  ).map(opsOf)
+  val lines = scoreBoxes(raw"\set musicwidth {260}\score[time=none, strums=d2 u2]{g2 a2 | b2 a2 | g2 a2 | b2 a2 | g2 a2 |}").map(opsOf)
   assert(lines.length > 1)
   assertEq(lines.map(arrows(_).length).sum, 10)
   for line in lines do assertPlaces(arrows(line).map(_.x), middles(line))
 
 @test("the settings of the arrow change how long, how wide and how filled it is")
 arrowSettings()
-  val tall = musicIn(raw"\set musicstrumheight {30}\score[strums=d u]{g a}")
-  assertNear(arrows(tall)(1).tip - arrows(tall)(0).tip, 28.4, 0.001)
-  val solid = musicIn(raw"\set musicstrumhead {solid}\score[strums=d]{g}")
+  val tall = musicIn(raw"\set musicstrumheight {30}\score[time=none, strums=d u]{g a}")
+  assertNear(arrows(tall)(1).tip - arrows(tall)(0).tip, 28.96, 0.001)
+  val solid = musicIn(raw"\set musicstrumhead {solid}\score[time=none, strums=d]{g}")
   assertEq(arrows(solid).length, 1)
   assert(solid.toString != strummed("d", "g").toString)
   assertEq(
-    failureOf(raw"\set musicstrumhead {round}\score[strums=d]{g}"),
+    failureOf(raw"\set musicstrumhead {round}\score[time=none, strums=d]{g}"),
     raw"\score: musicstrumhead is open or solid, not 'round'",
   )
-  val apart = musicIn(raw"\set musicstrumgap {40}\score[strums=d d]{g a}")
+  val apart = musicIn(raw"\set musicstrumgap {40}\score[time=none, strums=d d]{g a}")
   assertNear(arrows(apart)(1).x - arrows(apart)(0).x, arrowWidth + 40.0, 0.001)

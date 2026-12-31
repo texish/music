@@ -35,7 +35,7 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | Option | What it is | Default |
 |---|---|---|
 | `key` | the key by its name, `key=Bb`, a minor one as `key=F#m` | `C` |
-| `time` | the time as a fraction, `time=3/4`, or `C` or `C\|` for the signs of common and cut time | none |
+| `time` | the time as a fraction, `time=3/4`; `C` or `C\|` for the signs of common and cut time; or `none` | `C` |
 | `clef` | `treble`, `bass`, `alto` or `tenor` | `treble` |
 | `lyrics` | the words, a syllable for each note | none |
 | `width` | how wide the score is | as wide as its notes, and no wider than the line |
@@ -43,12 +43,20 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | `chordboxes` | a [chord box](#chord-boxes) in place of each chord name | `musicchordboxes` |
 | `strums` | a row of [strums](#strums) over the staff | none |
 
+A score is in common time, 4/4, and shows the sign C, unless `time` says otherwise. `time=4/4` shows the figures instead, for those
+who are learning to read them. `time=none` shows nothing, and its bars may have any length: a fragment has it, and where a hymn
+is set as several scores, so have those after the first.
+
 A score too long for a line is broken at its barlines, and goes on under it. Its notes are first drawn together a little, by a
-sixth at most, where that keeps one bar more in the line.
+twentieth at most, where that keeps one bar more in the line. Where the last line would be less than half full, the bars are shared
+out, so that all lines are about as full.
 
 ## The room of the notes
 
-A longer note has more room after it, though not in proportion: a half note has 1.4 times that of a quarter. Where a line is
+A longer note has more room after it, though not in proportion: a quarter is 3 times `musicgap` from the next note, and each doubling
+adds 1.2. That is for a score whose bars have few notes shorter than a quarter. The room goes by the shortest note that most
+bars have: where that is an eighth it is 2.5 from the next, and a quarter 3.7; where it is a sixteenth, the
+sixteenth is 2.5 from the next, and a quarter 4.9. So short notes are never crowded. Where a line is
 spread to its width, all distances grow alike. A note that needs more for its syllable, its chord name, a dot or an accidental takes it from the
 others, which stay as even as they can. A barline is as far from the note after it in every line, and a whole
 rest that is alone in its bar stands in the middle of it.
@@ -79,7 +87,7 @@ These stand between the notes, each parted by spaces:
 | `r4`, `r8` | a rest of that length |
 | `\|`, `\|\|` | a barline, and a double one |
 | `[ c8 d8 ]` | a beam that joins eighths or shorter notes |
-| `( c d e )` | a slur |
+| `( c d e )` | a slur, under the notes if all their stems go up, else over them, with its ends by the heads |
 | `"G7"` | a chord name over the note that follows |
 | `!p`, `!mf`, `!sfz` | a dynamic under the staff |
 | `< c d e =` | a crescendo as far as the `=` |
@@ -110,6 +118,15 @@ After the end of a word that is held goes a line, as far as its last note, and t
 
 A name begins at the left edge of its note. A `b` and a `#` after the root become signs, and what follows the root is raised
 and smaller, as in G7, Cmaj7 and Gsus4. The bass after a slash, `F/C`, is as large as the root.
+
+The names are in the sans-serif typeface of the document, which `\setsansfont` chooses, so that they are not taken for words, and
+their size goes by the staff: `musicchordsize`. They stand close over the staff, or over what is under them. For small bold names in
+the typeface of the words, as large as those:
+
+```text
+\renewcommand{\musicchordstyle}{\inplace\drawingstyle\bfseries}
+\addto\musicchordsignstyle{\bfseries}
+```
 
 ## Chord boxes
 
@@ -189,23 +206,24 @@ Set a number or a word with `\set`, a length in `em` or a style with `\newcomman
 | Name | What it is | Default |
 |---|---|---|
 | `musicgap` | from one line of the staff to the next; the whole score goes by it | `0.5em` |
-| `musicnote` | from a quarter note to the next note, before a line is spread to its width; under strums up to 1.6 times as much, where they are close in time | 3.1 times `musicgap` |
-| `musicspacing` | how much more room a note of twice the length has; `1` for no more. Under strums it is always twice as much | `1.4` |
+| `musicnote` | from a quarter note to the next, before a line is spread to its width, in a score whose bars have few shorter notes; more where short notes are the rule | 3 times `musicgap` |
+| `musicspacing` | how many times that a half note has; every doubling adds as much again, and `1` adds nothing. Under strums a note of twice the length always has twice as much | `1.4` |
 | `musicleft` | from the left end to the first note, where only the clef is before it | 5 times `musicgap` |
 | `musicpad` | the least room above and below the staff; the clef, the signs, the notes and the words take more where they need it | 3.75 times `musicgap` |
 | `musiccolor` | the ink of the whole score, its words too | `drawingcolor` |
 | `musicfont` | the music font: `bravura`, or `petaluma`, which looks written by hand | `bravura` |
 | `musiclyricgap` | the least space between two syllables; a hyphen between them has half of it on each side | `0.55em` |
 | `musiclyricdrop` | from the lowest line of the staff to the words | 3.25 times `musicgap` |
+| `musicchordsize` | the size of the type of the chord names | 2.7 times `musicgap` |
 | `musicchordgap` | the least space between two chord names | `0.65em` |
 | `musicchordsupscale` | the size of the 7 of G7, as a fraction of that of the name | `0.7` |
 | `musicchordsupraise` | how far it is raised, as a fraction of the size of the name | `0.4` |
-| `musicchordrise` | from the highest line of the staff to the chord names | 2.75 times `musicgap` |
+| `musicchordrise` | from the highest line of the staff to the chord names; notes, slurs and strums under them raise them | 1.1 times `musicgap` |
 | `musicwidth` | how wide a score may be | the width of the line |
 | `musicsystemgap` | the space between the lines of a long score | `0.6em` |
 | `musiclyricstyle` | style of the words | `drawingstyle` |
-| `musicchordstyle` | style of the chord names | `drawingstyle`, bold |
-| `musicchordsignstyle` | style of the flats and sharps in them | `musicfont`, 0.95em, bold |
+| `musicchordstyle` | style of the chord names | `drawingstyle`, `\sffamily`, `musicchordsize` |
+| `musicchordsignstyle` | style of the flats and sharps in them | `musicfont`, 0.95em |
 
 The lines are drawn in these thicknesses, in parts of `musicgap`: a line of the staff 0.1, a stem 0.13, a ledger line 0.18, a
 barline 0.19, a beam 0.5, a slur and a tie 0.08 at the ends and 0.185 in the middle, and the line after a word 0.1.
@@ -217,7 +235,7 @@ Of the chord boxes. The rest of a box goes by [the settings of chords](https://g
 |---|---|---|
 | `musicchordboxes` | `true` for boxes in every score that does not say otherwise | `false` |
 | `musicchordboxscale` | the size of a box, as a part of one by `\chord` | `0.5` |
-| `musicchordboxstyle` | style of the name over a box. Its size is not that of the box: `\addto\musicchordboxstyle{\fontsize{1.3em}}` makes the names alone larger | `musicchordstyle`, 1.1em |
+| `musicchordboxstyle` | style of the name over a box. Its size is not that of the box: `\addto\musicchordboxstyle{\fontsize{1.3em}}` makes the names alone larger | `musicchordstyle` |
 | `musicchordboxfrets` | how many frets are drawn, where a chord does not need more | `3` |
 | `musicchordboxgap` | the least space between two boxes | `0.6em` |
 
@@ -225,20 +243,20 @@ Of the strums.
 
 | Name | What it is | Default |
 |---|---|---|
-| `musicstrumheight` | how long an arrow is | 2.1 times `musicgap` |
+| `musicstrumheight` | how long an arrow is | 2 times `musicgap` |
 | `musicstrumwidth` | how wide its head is | 1.2 times `musicgap` |
-| `musicstrumrule` | the thickness of its lines | 0.2 times `musicgap` |
+| `musicstrumrule` | the thickness of its lines | 0.13 times `musicgap` |
 | `musicstrumhead` | `open`, a head of two strokes, or `solid`, a triangle | `open` |
 | `musicbasssize` | the ring of a bass note, across | 2.4 times `musicgap` |
-| `musicbassrule` | the thickness of that ring | 0.16 times `musicgap` |
+| `musicbassrule` | the thickness of that ring | 0.13 times `musicgap` |
 | `musicbassstyle` | style of the number in it | `drawingstyle`, 0.8em, bold |
 | `musicstrumgap` | the least space between two strums; a beat with two of them has room for both, and the others of its line are as long | `0.6em` |
-| `musicstrumrise` | from the highest line of the staff to the foot of the strums, more over high notes | 1.75 times `musicgap` |
-| `musicstrumsep` | from the strums to the chord names or boxes over them | `0.55em` |
+| `musicstrumrise` | from the highest line of the staff to the foot of the strums, more over high notes | 0.6 times `musicgap` |
+| `musicstrumsep` | from the strums to the chord names or boxes over them | 0.6 times `musicgap` |
 
 ## Messages
 
-Where there is a time, a bar that is too long or too short for it is a warning:
+Unless the time is `none`, a bar that is too long or too short for it is a warning:
 `\score: bar 1 lasts 3/4, and the time is 4/4`. Look for a missing length: a note without one is a quarter. The first bar may
 be short, as an upbeat, and the last then lacks as much.
 
@@ -294,7 +312,7 @@ Boxes without the package that draws them:
 \score: the package chords draws the boxes of chords, and it is not loaded: write \usepackage{chords} (line 1, column 1):
 ```
 
-A bar of strums that is not as long as the time, or without a time as the bar of the notes under it:
+A bar of strums that is not as long as the time, or with `time=none` as the bar of the notes under it:
 
 ```texish error
 \score[time=3/4, strums=d1]{g4 a4 b4 ||}

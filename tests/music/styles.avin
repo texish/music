@@ -20,7 +20,7 @@ private val blue = "#0000ff"
 private val red = "#ff0000"
 
 private song(settings: string) -> Box =
-  scoreBoxes(settings + "\\score[lyrics=one two]{!p \"Bb7\" c \"G\" d}")(0)
+  scoreBoxes(settings + "\\score[time=none, lyrics=one two]{!p \"Bb7\" c \"G\" d}")(0)
 
 private lyricY(box: Box) -> real = labelsIn(opsOf(box)).find(_.text == "one").get.y
 
@@ -44,7 +44,7 @@ lyricSize()
 @test("larger words under a score move its notes apart, to leave 0.55em between them")
 lyricWidth()
   words(settings: string) -> Vector[Label] =
-    labelsIn(musicIn(settings + raw"\score[lyrics=marvel marvel]{c d}", Fixture().fonts))
+    labelsIn(musicIn(settings + raw"\score[time=none, lyrics=marvel marvel]{c d}", Fixture().fonts))
   val plain = words("")
   val drawn = words(raw"\addto\musiclyricstyle{\fontsize{20}}")
   assertNear(drawn(0).box.width, 2.0 * plain(0).box.width, 0.000001)
@@ -56,13 +56,13 @@ lyricWidth()
 chordStyle()
   pieces(settings: string) -> Vector[Piece] = chordNames(opsOf(song(settings)))(0)
   val plain = pieces("")
-  val larger = pieces(raw"\addto\musicchordstyle{\fontsize{20}}")
+  val larger = pieces(raw"\addto\musicchordstyle{\fontsize{43.2}}")
   assertEq(plain.map(_.text), ["B", "\u{ed60}", "7"])
-  assertEq(plain.map(_.font.typeface), ["lmroman", "bravura", "lmroman"])
+  assertEq(plain.map(_.font.typeface), ["lmsans", "bravura", "lmsans"])
   for (piece, (size, rise)) in plain.zip([
-    (10.0, 0.0),
-    (0.95 * 10.0, 0.0),
-    (0.7 * 10.0, 0.4 * 10.0),
+    (21.6, 0.0),
+    (0.95 * 21.6, 0.0),
+    (0.7 * 21.6, 0.4 * 21.6),
   ])
     assertNear(piece.font.size, size, 0.000001)
     assertNear(piece.rise, rise, 0.000001)
@@ -73,10 +73,11 @@ chordStyle()
 @test("the signs in the names of chords have a style of their own")
 signStyle()
   names(settings: string) -> Vector[Piece] =
-    chordNames(musicIn(settings + "\\score{\"Bb\" c}", ScoreFonts()))(0)
+    chordNames(musicIn(settings + "\\score[time=none]{\"Bb\" c}", ScoreFonts()))(0)
   bold(pieces: Vector[Piece]) -> Vector[bool] = pieces.map(_.font.emboldenWidth > 0.0)
-  assertEq(bold(names("")), [true, true])
-  val light =
-    raw"\renewcommand{\musicchordsignstyle}{\normalfont\fontspec{\musicfont}\fontsize{0.95em}}"
-  assertEq(bold(names(light)), [true, false])
-  assertEq(names(light).map(_.font.size), names("").map(_.font.size))
+  assertEq(bold(names("")), [false, false])
+  val heavy = raw"\addto\musicchordstyle{\bfseries}"
+  assertEq(bold(names(heavy)), [true, false])
+  val both = heavy + raw"\addto\musicchordsignstyle{\bfseries}"
+  assertEq(bold(names(both)), [true, true])
+  assertEq(names(both).map(_.font.size), names("").map(_.font.size))

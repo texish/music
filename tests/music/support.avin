@@ -67,8 +67,12 @@ scoreBoxes(source: string, fonts: Typefaces = FixedFonts()) -> Vector[Box] =
 musicIn(source: string, fonts: Typefaces = FixedFonts()) -> Vector[PictureOp] =
   opsOf(firstPicture(using("music", eightWide + source, fonts)))
 
+// The options of a score, in no time where they give none, so that its bars may have any length.
+inNoTime(options: string) -> string =
+  if options contains "time=" then options else s"[time=none]$options"
+
 // The steps of a score of these notes.
-score(notes: string) -> Vector[PictureOp] = musicIn(s"\\score{$notes}")
+score(notes: string) -> Vector[PictureOp] = musicIn(s"\\score[time=none]{$notes}")
 
 // The straight lines drawn while `isWidth` is true of the width of the pen.
 private segmentsWhere(ops: Vector[PictureOp], isWidth: real -> bool) -> Vector[Segment]

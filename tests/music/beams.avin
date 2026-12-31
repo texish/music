@@ -3,6 +3,7 @@ module music
 // The beams, stems, flags and rests of a score, and the room its notes and its signs take, by the rules of engraving.
 //
 // The middle line of the staff is at 46, a staff space is 8, and a head is 6 wide.
+import avin.math
 import texish.layout.PictureOp
 import texish.testing.{assertNear, attempted, labelsIn, opsOf, stampsIn, using}
 
@@ -32,7 +33,8 @@ private lengthOf(beam: Segment) -> real = beam.to.0 - beam.from.0
 // The stems of a score without barlines, in the order of the notes.
 private stemsOf(ops: Vector[PictureOp]) -> Vector[Segment] = uprightLines(ops)
 
-private problem(notes: string) -> string = attempted("music", s"\\score{$notes}").failure.0
+private problem(notes: string) -> string =
+  attempted("music", s"\\score[time=none]{$notes}").failure.0
 
 // ---- The side of a beam
 
@@ -219,17 +221,35 @@ tieSide()
 
 // ---- The room of the notes
 
-@test("the room after a note goes by its length, 1.4 times as much for one twice as long")
+@test("every doubling of a note's length adds as much room, from what the shortest note of most bars has")
 roomByLength()
   advances(source: string) -> Vector[real] =
     val across = heads(musicIn(source)).map(_.x)
     across.zip(across drop 1).map((a, b) -> b - a)
-  val found = advances(raw"\score{c1 c2 c4 c8 c}")
-  for (room, times) in found.zip([1.96, 1.4, 1.0, 1.0 / 1.4])
-    assertNear(room, noteAdvance * times, 0.001)
-  val dotted = advances(raw"\score{c4. c}")(0)
+  val more = 0.4 * noteAdvance
+  // quarters are what is shortest in most bars: they have musicnote, and an eighth in proportion less
+  val quarters = advances(raw"\score[time=none]{c1 c2 c4 | c4 c4 | c4 c8 c8}")
+  assertNear(quarters(0), noteAdvance + 2.0 * more, 0.001)
+  assertNear(quarters(1), noteAdvance + more, 0.001)
+  assertNear(quarters(3), noteAdvance, 0.001)
+  assertNear(
+    quarters(6),
+    noteAdvance - more * (math.log(4.0 / 3.0) / math.log(2.0) + 1.0 / 3.0),
+    0.001,
+  )
+  // where they are eighths or sixteenths, those have five sixths of musicnote, and each doubling as much more as ever
+  val shortest = noteAdvance - more * math.log(4.0 / 3.0) / math.log(2.0)
+  for (source, doublings) in [
+    ("c8 c4 c2 c1 c4", [0.0, 1.0, 2.0, 3.0]),
+    ("c16 c8 c4 c2 c4", [0.0, 1.0, 2.0, 3.0]),
+  ] do
+    for (room, times) in advances(s"\\score[time=none]{$source}").zip(doublings) do
+      assertNear(room, shortest + times * more, 0.001)
+  // one bar of sixteenths does not make the quarters of two others longer
+  assertNear(advances(raw"\score[time=none]{c16 c c c | c4 c4 | c4 c4}")(4), noteAdvance, 0.001)
+  val dotted = advances(raw"\score[time=none]{c4. c}")(0)
   assert(noteAdvance < dotted < noteAdvance * 1.4)
-  for room in advances(raw"\set musicspacing {1}\score{c1 c2 c4 c8 c16 c}") do
+  for room in advances(raw"\set musicspacing {1}\score[time=none]{c1 c2 c4 c8 c16 c}") do
     assertNear(room, noteAdvance, 0.001)
 
 @test("a short note has the room of its head and its flag, whatever its length")
@@ -237,6 +257,12 @@ leastRoom()
   val across = heads(score("c128 c128 c")).map(_.x)
   assert(across(1) - across(0) >= headWidth + 6.0)
   assertNear(across(1) - across(0), across(2) - across(1), 0.001)
+  // where that is more than the lengths give, a rest, which has no flag, has less than a note
+  after(first: string) -> real =
+    val drawn = musicIn(s"\\set musicnote {8}\\score[time=none]{$first c8}")
+    heads(drawn).last.x - stampsIn(drawn).filter(s -> s.x >= 40.0)(0).x
+  assert(after("c8") >= headWidth + 6.0)
+  assert(after("r8") < after("c8") - 3.0)
 
 @test("an accidental after a barline is clear of it")
 accidentalAfterBar()
@@ -258,7 +284,7 @@ signsApart()
 @test("a key is given by its name, major or minor")
 keyNames()
   signs(key: string) -> (int, int) =
-    val drawn = musicIn(s"\\score[key=$key]{c}")
+    val drawn = musicIn(s"\\score[time=none, key=$key]{c}")
     (stamped(drawn, sharpSign).length, stamped(drawn, flatSign).length)
   for (key, count) in [
     ("C", (0, 0)),
@@ -279,7 +305,7 @@ keyNames()
 @test("the signs of a key are in the places of the tenor clef under it")
 tenorKeys()
   places(key: string, sign: int) -> Vector[real] =
-    stamped(musicIn(s"\\score[clef=tenor, key=$key]{c}"), sign).map(_.y)
+    stamped(musicIn(s"\\score[time=none, clef=tenor, key=$key]{c}"), sign).map(_.y)
   assertEq(places("D", sharpSign), [38.0, 54.0])
   assertEq(places("Bb", flatSign), [50.0, 62.0])
 
@@ -300,7 +326,7 @@ wideTime()
 @test("a key or a time there is not is an error that says what one is")
 signMistakes()
   optionProblem(option: string) -> string =
-    attempted("music", s"\\score$option{c}").failure.0
+    attempted("music", s"\\score${inNoTime(option)}{c}").failure.0
   for key in ["H", "2", "-3", "c", "Fb"] do
     assertEq(
       optionProblem(s"[key=$key]"),
@@ -309,11 +335,11 @@ signMistakes()
   for time in ["3", "3/5", "0/4", "x/4", "3/", "3/4/2", "c"] do
     assertEq(
       optionProblem(s"[time=$time]"),
-      s"\\score: '$time' is no time; it is a fraction, as 3/4, or C or C|",
+      s"\\score: '$time' is no time; it is a fraction, as 3/4, or C or C|, or none",
     )
   // a # belongs to the name of its key, with braces or without
   for key in ["F#", "{F#}"] do
-    assertEq(stamped(musicIn(s"\\score[key=$key]{c}"), sharpSign).length, 6)
+    assertEq(stamped(musicIn(s"\\score[time=none, key=$key]{c}"), sharpSign).length, 6)
 
 // ---- The length of a bar
 
@@ -357,9 +383,26 @@ rightBars()
     ("C|", "c2 d2 | c1 ||"),
     ("4/4", "c d e f | c d"),
     ("2/4", "[ c8. d16 ] [ c16 d8. ] | [ c32 d32 e16 f8 ] c |."),
-    ("", "c d e | c | c1 c1 |."),
+    ("none", "c d e | c | c1 c1 |."),
   ]
     assertEq(barWarnings(time, notes), [], notes)
+
+@test("a score that gives no time is in common time, and one in no time has no sign and bars of any length")
+defaultTime()
+  val plain = musicIn(raw"\score{c d e f | g1 ||}")
+  assertEq(stamped(plain, commonTime).length, 1)
+  val given = musicIn(raw"\score[time=C]{c d e f | g1 ||}")
+  assertEq(heads(plain), heads(given))
+  assertEq(stamped(musicIn(raw"\score[time=4/4]{c d e f | g1 ||}"), commonTime), [])
+  val found =
+    using("music", raw"\score{c d e | f g a b | g1 ||}\score{c | d e f g | a b c' ||}").warnings
+  assertEq(found, [])
+  val short = using("music", raw"\score{c d e f | f g a | g1 ||}").warnings
+  assertEq(short.length, 1)
+  assert(short(0) contains raw"\score: bar 2 lasts 3/4, and the time is C", short(0))
+  val free = musicIn(raw"\score[time=none]{c d e f | g1 ||}")
+  assertEq(stamped(free, commonTime), [])
+  assert(heads(free)(0).x < heads(plain)(0).x)
 
 @test("an upbeat is not warned of, and the last bar then lacks as much")
 upbeats()
@@ -379,11 +422,11 @@ barsOverRepeats()
 wordsUnderLowNotes()
   // how far the words are below the lowest line of the staff
   drop(notes: string) -> real =
-    val drawn = musicIn(s"\\score[lyrics=Din don]{$notes}")
+    val drawn = musicIn(s"\\score[time=none, lyrics=Din don]{$notes}")
     levelLines(drawn).filter(_.from.0 == 0.0).map(_.from.1).min - labelsIn(drawn)(0).y
   assertNear(drop("e g"), 26.0, 0.001)
   assertNear(drop("c g"), 26.0, 0.001)
-  val drawn = musicIn(raw"\score[lyrics=Din don]{c g,2}")
+  val drawn = musicIn(raw"\score[time=none, lyrics=Din don]{c g,2}")
   val lowest = heads(drawn).map(_.y).min - space / 2.0
   // the words are 10pt, and their letters 0.8 of that high
   assertNear(lowest - (labelsIn(drawn)(0).y + 0.8 * 10.0), space / 2.0, 0.001)
@@ -392,7 +435,7 @@ wordsUnderLowNotes()
 
 @test("the names of chords are clear of high notes, in a picture that is high enough")
 namesOverHighNotes()
-  val box = scoreBoxes("\\score{\"G\" c'' \"C\" e''}")(0)
+  val box = scoreBoxes("\\score[time=none]{\"G\" c'' \"C\" e''}")(0)
   val names = labelsIn(opsOf(box))
   assert(names.forall(_.y > heads(opsOf(box)).map(_.y).max + space / 2.0))
   assert(names.forall(_.y + 8.0 < box.ascent))
