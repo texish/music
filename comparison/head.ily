@@ -13,3 +13,5 @@ D = _\markup \center-align \combine \draw-line #'(0 . 2) \arrow-head #Y #DOWN ##
 U = _\markup \center-align \combine \draw-line #'(0 . -2) \arrow-head #Y #UP ##f
 % A slur or a tie holds a syllable, and a beam does not.
 \layout { \context { \Staff melismaBusyProperties = #'(melismaBusy slurMelismaBusy tieMelismaBusy) } }
+% The time in figures, as time=4/4 has it in the pieces for texish; a TimeSignature.style of C is their time=C.
+\layout { \context { \Staff \numericTimeSignature } }
