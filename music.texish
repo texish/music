@@ -158,7 +158,7 @@
 // \set musicnote {22}.
 // A staff in text of 10pt is so 7 mm high, a common size of printed music.
 \newcommand{\musicgap}{0.5em}                        // from one staff line to the next: the staff space, which everything goes by
-\newcommand{\musicnote}{\the{2.75 * musicgap}}       // from a quarter note to the next note
+\newcommand{\musicnote}{\the{3.1 * musicgap}}        // from a quarter note to the next note
 \set musicspacing {1.4}                              // how much more a note of twice the length has, and one of half the length less; 1 for none
 \newcommand{\musicleft}{\the{5 * musicgap}}          // x of the first note, where there is nothing but the clef before it
 \newcommand{\musicpad}{\the{3.75 * musicgap}}        // the room above and below the staff, more where the notes need it
@@ -316,11 +316,12 @@
   // whatever font is in use. A black and a half head are as wide as one another, and that of a whole note is wider.
   \set msHeadW {\glyphwidth{\musicfont}{\fs}{\cpNoteBlack}}
   \set msWholeW {\glyphwidth{\musicfont}{\fs}{\cpNoteWhole}}
-  \set msStemHalf = {0.06 * g}
-  // The head is tilted, so its right tip (where an up-stem joins) sits a little above centre and its left tip a
-  // little below. Pull the stem foot this far toward that tip so the stem meets the head instead of starting at
-  // dead centre and overshooting past the tip — a small amount that reads well across SMuFL fonts.
-  \set msStemAttach = {0.2 * g}
+  \set msStemHalf = {0.065 * g}
+  // The head is tilted, so its right tip, where a stem that goes up joins it, is a little above its centre and its left tip as
+  // much below. A stem begins there (msStemAttach), and is by a hair (msStemIn) nearer to the middle of the head than the tip, so
+  // that the two are still joined where a screen moves the one or the other to its nearest dots.
+  \set msStemAttach = {0.15 * g}
+  \set msStemIn = {msStemHalf + 0.03 * g}
   //
   // The diatonic step of the bottom line, used to place every pitch: E4 (index 2) on the treble staff, G2
   // (index -10) on the bass, F3 (-4) on the alto, D3 (-6) on the tenor. A note's index is msOct*7 + its pitch
@@ -357,27 +358,53 @@
   {\inplace\musicchordstyle\global\set msChordSize = {1em / 1pt}}
   \if {msLyr = 1} \musicLyricPlan \fi
   //
-  // The spacing plan then walks the notes once, ahead of drawing, and records the advance every token will take
-  // (msTokAdv): musicnote unless a syllable, a chord name or an accidental needs more. It also notes whether the
+  // The spacing plan then walks the notes once, ahead of drawing, and records how near they may come to one another
+  // for their heads, syllables, chord names and accidentals. It also notes whether the
   // score names any chord (msChordOn), which reserves a lane above the staff, whether it has dynamics or hairpins
   // (msDynOn), and how low the dynamics must sit to clear everything drawn below the staff (msDynLane, in staff
   // spaces below the bottom line, never above the usual 2.6).
   \musicReadTime
   \musicReadKey
   \musicSpacePlan
-  // The strums, each at its place in time, move the notes further apart where they need more room.
+  // The strums, each at its place in time, are spaced as the notes are.
   \global\set skN {0}
   \global\set skHigh {0}
   \set msStrumList {\seq{\strums}}
   \if {given(msStrumList)} \musicStrumPlan \fi
+  \musicColumns
+  \set msKeyN = {abs(msKeyCount)}
+  \set msKeySign {\cpAccSharp}
+  \if {msKeyCount < 0} \set msKeySign {\cpAccFlat} \fi
+  //
+  // The leading area runs clef → key signature → time signature → notes, each taking the room it needs so the
+  // next clears it: a staff space between the two signatures, and one and a half before the notes. The signs of the key
+  // are 0.9 staff spaces apart. The first note sits past all of it (but no closer than musicleft, which still controls
+  // the spacing when there is neither a key nor a time signature, nor closer than its syllable needs).
+  \set msKeyX = {4.3 * g}
+  \set msKeyW {0}
+  \if {msKeyN > 0} \set msKeyW = {(msKeyN - 1) * 0.9 * g + \glyphwidth{\musicfont}{\fs}{\msKeySign}} \fi
+  \set msTimeX = {msKeyX + msKeyW + min(msKeyN, 1) * g}
+  \set msTimeW = {max(musicRowWidth(msTimeOver), musicRowWidth(msTimeUnder))}
+  \set msHeadEnd = {msKeyX + msKeyW}
+  \if {msTimeW > 0} \set msHeadEnd = {msTimeX + msTimeW} \fi
+  \set msFirstX = {max(musicleft + spFirstAcc, msLyrLead)}
+  \if {msHeadEnd > msKeyX} \set msFirstX = {max(msHeadEnd + 1.5 * g + spFirstAcc, msFirstX)} \fi
+  //
+  // A system after the first repeats the clef and key signature but not the time signature, so its notes start
+  // sooner.
+  \set msLeadN {\musicleft}
+  \if {msKeyN > 0} \set msLeadN = {max(msKeyX + msKeyW + 1.5 * g, musicleft)} \fi
+  // The width a system may take, in the points of the picture, which are msScale of those of the page.
+  \set msFill = {width != "auto"}
+  \set msAvail = {musicPoints(musicwidth) / msScale}
+  \if {msFill} \set msAvail = {musicPoints(width) / msScale} \fi
+  \musicBreak
+  //
   // Then the stems and the beams are planned, and how high and low the ink of the notes goes, in staff spaces from the
   // bottom line (msHigh and msLow), and that of the clef and the signatures (msHeadHigh and msHeadLow). The names of chords
   // stand clear above the notes, half a space or more.
   \musicStemPlan
   \musicInkPlan
-  \set msKeyN = {abs(msKeyCount)}
-  \set msKeySign {\cpAccSharp}
-  \if {msKeyCount < 0} \set msKeySign {\cpAccFlat} \fi
   \musicHeadPlan
   \set chRise = {max(musicchordrise, (msHigh - 3.5) * g)}
   \set chRoom {0}
@@ -409,30 +436,6 @@
   \set msLyrY = {msBottom - lyDrop}
   // The middle of the row of strums.
   \set msStrumY = {msTop + stRise + skHigh / 2}
-  //
-  // The leading area runs clef → key signature → time signature → notes, each taking the room it needs so the
-  // next clears it: a staff space between the two signatures, and one and a half before the notes. The signs of the key
-  // are 0.9 staff spaces apart. The first note sits past all of it (but no closer than musicleft, which still controls
-  // the spacing when there is neither a key nor a time signature, nor closer than its syllable needs).
-  \set msKeyX = {4.3 * g}
-  \set msKeyW {0}
-  \if {msKeyN > 0} \set msKeyW = {(msKeyN - 1) * 0.9 * g + \glyphwidth{\musicfont}{\fs}{\msKeySign}} \fi
-  \set msTimeX = {msKeyX + msKeyW + min(msKeyN, 1) * g}
-  \set msTimeW = {max(musicRowWidth(msTimeOver), musicRowWidth(msTimeUnder))}
-  \set msHeadEnd = {msKeyX + msKeyW}
-  \if {msTimeW > 0} \set msHeadEnd = {msTimeX + msTimeW} \fi
-  \set msFirstX = {max(musicleft + spFirstAcc, msLyrLead)}
-  \if {msHeadEnd > msKeyX} \set msFirstX = {max(msHeadEnd + 1.5 * g + spFirstAcc, msFirstX)} \fi
-  //
-  // A system after the first repeats the clef and key signature but not the time signature, so its notes start
-  // sooner.
-  \set msLeadN {\musicleft}
-  \if {msKeyN > 0} \set msLeadN = {max(msKeyX + msKeyW + 1.5 * g, musicleft)} \fi
-  // The width a system may take, in the points of the picture, which are msScale of those of the page.
-  \set msFill = {width != "auto"}
-  \set msAvail = {musicPoints(musicwidth) / msScale}
-  \if {msFill} \set msAvail = {musicPoints(width) / msScale} \fi
-  \musicBreak
   //
   // The walk's running state. The spanning expression marks: a slur ( … )
   // records its first and last note, a tie its first note so the curve can be closed at the second, a hairpin
@@ -469,79 +472,87 @@
 
 // ---- Line breaking -------------------------------------------------------------
 // Break the score into systems, at barlines, each as many whole bars as fit in msAvail beside its leading clef
-// and signatures. The systems' first and last tokens (by position in the token list) go into msSysStart and
-// msSysEnd. A bar too wide for a line on its own still gets a line of its own, overflowing it, rather than being
-// split; the tokens after the last barline ride with the last system.
+// and signatures, with the notes drawn together a little where that takes in one bar more (msLeast). The systems' first and last tokens
+// (by position in the token list) go into msSysStart and msSysEnd. A bar too wide for a line on its own still gets a line of
+// its own, overflowing it, rather than being split. Then every system has its notes placed (musicSystemPlace).
 \newcommand{\musicBreak}{
   \global\set msSysStart {\seq{}}
   \global\set msSysEnd {\seq{}}
-  \global\set brStart {1}
-  \global\set brLead {\msFirstX}
-  \global\set brLast {0}
-  \global\set brI {1}
-  \musicBreakScan
-  \global\set msSysStart {\append{\msSysStart}{\brStart}}
-  \global\set msSysEnd {\append{\msSysEnd}{\size{\msList}}}}
+  \global\set msTokX {\msTokMin}
+  \global\set coX {\seq{}}
+  \set start {1}
+  \set lead {\msFirstX}
+  \set last {0}
+  \set j {1}
+  \while {j <= coN}{
+    // A line may end at a barline, and at the end.
+    \if {j = coN or msDurOf[min(coTok[j], size(msList))] = 0}
+      \if {lead + coNarrow[j] - coNarrow[start] + musicReach(j) <= msAvail + 0.000001 or last = 0}
+        \set last {\j}
+        \set j = {j + 1}
+      \else
+        \musicBreakAt{start}{last}
+        \set start = {last + 1}
+        \set lead {\msLeadN}
+        \set last {0}
+        \set j {\start}
+      \fi
+    \else \set j = {j + 1} \fi}
+  \musicBreakAt{start}{coN}
+  \global\set msSysEnd = {put(msSysEnd, size(msSysEnd), size(msList))}
+  \set k {0}
+  \set from {0}
+  \for\k{\range{1}{\size{\msSysStart}}}{\musicSystemPlace{k}}}
 
-\newcommand{\musicBreakScan}{
-  \if {brI <= size(msList)}
-    \if {msTokReach[brI] > 0}
-      \musicBreakBar
-    \else
-      \global\set brI = {brI + 1}
-    \fi
-    \musicBreakScan
-  \fi}
+// A system from the column a to the column b. One after the first begins with the token after the barline that ended the last.
+\newcommand{\musicBreakAt}[a: value, b: value]{
+  \global\set msSysStart = {append(msSysStart, \if {a = 1}1\else\the{coTok[a - 1] + 1}\fi)}
+  \global\set msSysEnd = {append(msSysEnd, coTok[b])}}
 
-// At the barline brI: if the system so far still fits with it as the last bar, it becomes the latest place the
-// system could end; if not, the system ends at the last place that did fit and a new one begins after it, and this
-// barline is looked at again as part of the new system. A barline that cannot fit even as a system's first bar
-// ends that system on its own.
-\newcommand{\musicBreakBar}{
-  \set bbWidth = {brLead + msTokX[brI] - msTokX[brStart] + msTokReach[brI]}
-  \if {bbWidth <= msAvail}
-    \global\set brLast {\brI}
-    \global\set brI = {brI + 1}
-  \else
-    \if {brLast = 0}
-      \global\set brLast {\brI}
-      \global\set brI = {brI + 1}
-    \fi
-    \if {brLast < size(msList)}
-      \global\set msSysStart {\append{\msSysStart}{\brStart}}
-      \global\set msSysEnd {\append{\msSysEnd}{\brLast}}
-      \global\set brStart = {brLast + 1}
-      \global\set brLead {\msLeadN}
-      \global\set brLast {0}
-    \fi
-  \fi}
+// How far the rules of the barline that is the column j go, 0 for what is none.
+\newcommand{\musicReach}[j: value]{\if {coTok[j] > size(msList)}0\else\the{msTokReach[coTok[j]]}\fi}
 
-// Draw system k and then the ones after it. A system is justified: its notes and barlines are spread by
-// msStretch so the staff runs the full width, except the last when it is under three-quarters full, which keeps
-// its natural spacing rather than gaping. A score of one system keeps its natural width, unless width: says how wide it
-// is, and so does any system that is overfull (msStretch never goes below 1), which is warned of. Marks still open at a system's end — a slur, a tie,
-// a hairpin, a word's hyphen — are drawn to the line's end and taken up again on the next line.
+// Places the notes of the system k: into msTokX goes where each token of it stands, and into coX the columns, counted on from
+// the system before, so that what comes later in the score is always further right; and into msTokEnd the end of its last.
+//
+// A system is justified, its notes spread or drawn together so that the staff runs the full width, except the last when it is under
+// three-quarters full, which keeps its natural spacing rather than gaping. A score of one system keeps its natural width,
+// unless width says how wide it is, or it is only a little wider than the line.
+\newcommand{\musicSystemPlace}[k: value]{
+  \set s = {msSysStart[k]}
+  \set e = {msSysEnd[k]}
+  \set a = {msColOf[s]}
+  \set b = {\if {k = size(msSysStart)}\coN\else\the{msColOf[e]}\fi}
+  \set lead = {\if {k = 1}\msFirstX\else\msLeadN\fi}
+  \set tail = {musicReach(b)}
+  \set room = {msAvail - lead - tail}
+  \set several = {size(msSysStart) > 1}
+  \if {not several and not msFill} \set room = {room - 0.25 * g} \fi
+  \musicPlace{1}{a}{b}
+  \if {plEnd > room or (several or msFill) and (k < size(msSysStart) or not several or (plEnd + tail) / (room + tail) >= 0.75)}
+    \musicFill{room}{a}{b}
+  \fi
+  \for\x{\plX}{\global\set coX = {append(coX, from + x)}}
+  \for\i{\range{\s}{\e}}{\global\set msTokX = {put(msTokX, i, coX[min(msColOf[i], b)])}}
+  \global\set msTokEnd = {from + plEnd}
+  \keep\set from = {from + plEnd + g}}
+
+// Draw system k and then the ones after it. One that is wider than the line is warned of. Marks still open at a system's
+// end — a slur, a tie, a hairpin, a word's hyphen — are drawn to the line's end and taken up again on the next line.
 \newcommand{\musicSystem}[k: value]{
   \set syS = {msSysStart[k]}
   \set syE = {msSysEnd[k]}
   \set syLead {\msLeadN}
   \if {k = 1} \set syLead {\msFirstX} \fi
-  // The span of the system's tokens, from its first to its last barline (or, for a last system that does not end
-  // on one, to where the score's staff ends), and how far the closing barline's rules reach past it.
-  \set sySpan = {msTokX[syE] - msTokX[syS]}
-  \set syTail = {msTokReach[syE]}
-  \if {syTail = 0} \set sySpan = {msPlanEnd - msTokX[syS]} \fi
-  \global\set msStretch {1}
-  \if {sySpan > 0 and (msSysN > 1 or msFill)}
-    \set syRoom = {msAvail - syLead - syTail}
-    \set syFull = {(sySpan + syTail) / (msAvail - syLead)}
-    \if {k < msSysN or msSysN = 1 or syFull >= 0.75} \global\set msStretch = {max(1, syRoom / sySpan)} \fi
-  \fi
-  \set msStaffEnd = {syLead + sySpan * msStretch + syTail}
+  // The staff goes as far as the rules of the closing barline, or without one to where the last note ends.
+  \set msStaffEnd = {syLead - msTokX[syS] + (\if {msTokReach[syE] > 0}\the{msTokX[syE] + msTokReach[syE]}\else\msTokEnd\fi)}
   // A score of one line keeps a hair of room past its furthest ink; one that is to fill a width is exactly as wide as its
   // staff.
   \set syW {\msStaffEnd}
-  \if {msSysN = 1 and not msFill} \set syW = {max(msStaffEnd, msFirstX + msPlanInk) + 0.25 * g} \fi
+  \if {msSysN = 1 and not msFill} 
+    \for\ink{\msInks}{\set syW = {max(syW, msFirstX + msTokX[ink[1]] + ink[2])}}
+    \set syW = {syW + 0.25 * g}
+  \fi
   \set syToldWide {false}
   \if {syW > msAvail + 0.25 * g + 0.1} \musicTooWide{syW}\set syToldWide {true} \fi
   \musicSlice{\syS}{\syE}
@@ -616,14 +627,13 @@
 
 // The five staff lines, across the whole picture, so that they are flush with the text around them.
 \newcommand{\musicStaffLines}{
-  \nofill \stroke{\msInk} \linethickness{0.13 * g}
+  \nofill \stroke{\msInk} \linethickness{0.1 * g}
   \for\i{\range{0}{4}}{
     \set ly = {msBottom + i * g}
     \line{(0, ly) (msStaffEnd, ly)}
   }}
 
-// Walk the note list, advancing msX. Only notes and barlines advance the cursor; the bracketing and expression
-// tokens annotate the current position. `[` and `]` open and close a beamed run (the notes between them share one
+// Walk the note list, with msX where the token stands. The bracketing and expression tokens annotate the notes around them. `[` and `]` open and close a beamed run (the notes between them share one
 // beam, planned by musicStemPlan and drawn at the `]`, instead of carrying flags); `(` and `)` open and close a
 // slur. A token beginning `!` is a dynamic; `<` and `>` open a crescendo and a diminuendo hairpin and `=` closes
 // it. Several barline kinds are written as their own tokens: `|` plain, `||` double, `|.` final, `|:` and `:|` the
@@ -631,8 +641,9 @@
 \newcommand{\musicWalk}[items]{
   \if {given(items)}
     \set tok {\head{\items}}
-    // msTokI is this token's place in the list, which indexes the advance the spacing plan recorded for it.
+    // msTokI is this token's place in the list, by which the plan has where it stands.
     \global\set msTokI = {msTokI + 1}
+    \set msX = {syLead + msTokX[msTokI] - msTokX[syS]}
     \if {tok != "["}\if {tok = "]"}
       \musicBeamDraw
     \else \if {tok = "("}
@@ -679,9 +690,6 @@
       \if {msLyr = 1}\if {msLetter = "r"}\musicLyricExtend\else\musicLyricNote \fi\fi
       \if {msChordPend != "-"}\musicChordDraw \fi
     \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi
-    // Every token moves the cursor on by the advance the spacing plan gave it (none, for a mark), stretched to
-    // justify the system it is in.
-    \set msX = {msX + msTokAdv[msTokI] * msStretch}
     \musicWalk{\tail{\items}}
   \fi}
 
@@ -743,6 +751,7 @@
     \if {lsT = "_"}
       \if {msLyrHeld = 1} \global\set msLyrTo = {msX + lsHead} \fi
     \else
+      \global\set msLyrTo = {min(msLyrTo, msX + musicSylStart(lj, lsHead) - musiclyricgap / 2)}
       \musicLyricExtend
       \musicLyricSyllable
     \fi
@@ -768,13 +777,13 @@
   \for\i{\range{1}{\lyN}}{
     \at[anchor=baseline]{(xa + (xb - xa) * (i - 0.5) / lyN - msHyphW / 2, msLyrY)}{\musicWords{\musiclyricstyle}{-}}}}
 
-// The line after the end of a word that is held, from it to the right edge of the last of its notes, unless that is less
-// than a staff space, which would look like a hyphen.
+// The line after the end of a word that is held, from it to the right edge of the last of its notes, or as far as the next
+// syllable leaves room, unless that is less than a staff space, which would look like a hyphen.
 \newcommand{\musicLyricExtend}{
   \if {msLyrHeld = 1}
     \set leFrom = {msLyrPrevR + 0.3 * g}
     \if {msLyrTo - leFrom >= g}
-      \nofill \stroke{\msInk} \linethickness{0.16 * g} \linecap{butt}
+      \nofill \stroke{\msInk} \linethickness{0.1 * g} \linecap{butt}
       \line{(leFrom, msLyrY) (msLyrTo, msLyrY)}
     \fi
     \global\set msLyrHeld {0}
@@ -951,22 +960,21 @@
 \newcommand{\musicBoxName}{\set msChordSize = {1em / 1pt}\musicChordRuns}
 
 // ---- The spacing plan ----------------------------------------------------------
-// One pass over the score ahead of drawing, appending to msTokAdv the advance each token will take, in token
-// order, so the drawing walk can read its own by position. A barline advances by its fixed fraction of
-// musicnote, a mark by nothing, and a note or rest by the room its length gives it (musicSpaceLength) unless something
-// needs more:
-//   - the note before a syllable, where that and the syllable before it would come closer than musiclyricgap — with
-//     room for a hyphen and a second gap when the two are one word — or a barline that a syllable would go past;
-//   - a note or rest carrying a chord name, when the next note or rest also carries one (or the score ends) and
-//     the name is wider than the advance — it gets its width plus musicchordgap;
-//   - the note before a chord box, where that and the box before it, on whatever note, would come closer than
-//     musicchordboxgap, or before a barline that a box would go past;
-//   - a note followed by one with an accidental, which needs room for the sign (musicSpaceAcc).
-// It keeps what it reads of each note, by its token's place in the list: msStepOf, msDurOf (0 for what is no note) and
-// msRestOf and msDotOf. With a time it adds up the bars.
+// One pass over the score ahead of drawing. It finds how near each token may come to those before it, and musicColumns and
+// musicPlace, from that and the time, where it stands. What the notes need of one another is in msNeeds, an entry
+// {to from by end} for each need: the token at the place `to` begins at least `by` after the one at the place `from`; and where
+// `end` is 1, only if a line ends there. There is one
+//   - between a note and the next, for the head, a dot and a flag (musicSpaceLength), and for an accidental (musicSpaceAcc);
+//   - between two syllables, which come no closer than musiclyricgap, with room for a hyphen besides when the two are one
+//     word; and between a syllable, a dynamic or a chord box and a barline that ends a line;
+//   - between two chord names, of musicchordgap besides the first, or two boxes, of musicchordboxgap.
+// A barline is as far from the note after it wherever it stands, so it has that distance in msTokMin.
+// The pass keeps what it reads of each note, by its token's place in the list: msStepOf, msDurOf (0 for what is no note) and
+// msRestOf and msDotOf; and in msInks, as {token by}, how far syllables, names and dynamics go. With a time it adds up the bars.
 \newcommand{\musicSpacePlan}{
-  \global\set msTokAdv {\seq{}}
-  \global\set msTokX {\seq{}}
+  \global\set msNeeds {\seq{}}
+  \global\set msInks {\seq{}}
+  \global\set msTokMin {\seq{}}
   \global\set msTokReach {\seq{}}
   \global\set msChordOn {0}
   \global\set spJ {1}
@@ -980,40 +988,47 @@
   \global\set brN {0}
   \global\set brUp {0}
   \global\set brNotes {0}
-  // spX follows the drawing cursor, from the first note; spEnd is where the staff should stop, and spInk the
-  // right edge of the furthest syllable, chord name or dynamic. spDynW is the width of the dynamic that waits for its note,
-  // and spDynEnd the right edge of the last one.
-  \global\set spX {0}
-  \global\set spEnd {0}
-  \global\set spInk {0}
+  // The note or the barline before, and how far its ink goes; the note with the last syllable, with the last name or box and
+  // with the last dynamic, 0 where there is none, and how far from the head of it the next may begin. spDynW is the width of the dynamic
+  // that waits for its note.
   \global\set spPrev {0}
-  \global\set spPrevAdv {0}
   \global\set spPrevInk {0}
+  \global\set spPrevNeed {0}
   \global\set spFirstAcc {0}
-  \global\set spLastNote {0}
-  \global\set spWordEnd {none}
-  \global\set spBoxEnd {none}
-  \global\set msBarEnds {\seq{}}
-  \global\set spDynEnd {none}
+  \global\set spWordTok {0}
+  \global\set spWordEnd {0}
+  \global\set spNameTok {0}
+  \global\set spNameEnd {0}
+  \global\set spDynTok {0}
+  \global\set spDynEnd {0}
   \global\set spDynW {0}
+  \global\set msBarEnds {\seq{}}
   \musicSpaceWalk{\msList}
   \musicBarEnd{0}
-  // Where no barline ends the notes, the staff goes as far as the last box.
-  \if {spBoxEnd != "none"} \global\set spEnd = {max(spEnd, spBoxEnd - musicchordboxgap)} \fi
-  \if {msSylN > spJ - 1} \musicWordsLeft{msSylN}{spJ - 1} \fi
-  \global\set msPlanEnd {\spEnd}
-  \global\set msPlanInk {\spInk}}
+  // What follows the last note where no barline ends the notes.
+  \set spI = {size(msList) + 1}
+  \if {spPrev > 0 and msDurOf[max(spPrev, 1)] > 0}
+    \musicNeed{spPrev}{spPrevNeed}{0}
+    \if {spNameTok > 0} \musicNeed{spNameTok}{spNameEnd - (\if {msBoxes}\musicchordboxgap\else 0\fi)}{0} \fi
+  \fi
+  \if {msSylN > spJ - 1} \musicWordsLeft{msSylN}{spJ - 1} \fi}
+
+// The token spI begins at least `by` after the one at the place `from`; with `end` 1 only if it ends a line.
+\newcommand{\musicNeed}[from: value, by: value, end: value]{
+  \global\set msNeeds {\append{\msNeeds}{\seq{\spI \from \by \end}}}}
+
+// The ink over or under the note spI that goes `by` past the left edge of its head.
+\newcommand{\musicSpaceInk}[by: value]{\global\set msInks {\append{\msInks}{\seq{\spI \by}}}}
 
 \newcommand{\musicSpaceWalk}[items]{
   \if {given(items)}
     \set st {\head{\items}}
-    \global\set spAdv {0}
+    // For a barline, where a line may end, how far its rules reach (0 for every other token), and how far from it the next
+    // note is at least.
     \global\set spReach {0}
-    // Where this token sits, for the line breaker: its x from the first note, and — for a barline, where a line
-    // may end — how far right of that its rules reach (msTokReach is 0 for every other token).
-    \global\set msTokX {\append{\msTokX}{\spX}}
+    \global\set spMin {0}
     \musicTokKind{\st}
-    \set spI = {size(msTokAdv) + 1}
+    \set spI = {size(msTokReach) + 1}
     \global\set msDurOf {\append{\msDurOf}{0}}
     \global\set msRestOf {\append{\msRestOf}{0}}
     \global\set msDotOf {\append{\msDotOf}{0}}
@@ -1024,17 +1039,17 @@
       \global\set spChW {\msChordWv}
       \global\set msChordOn {1}
     \else \if {msKind = "note"}
-      \musicSpaceNote{\st}{\tail{\items}}
+      \musicSpaceNote{\st}
     \else
       \musicSpaceMark{\st}
     \fi \fi
-    \global\set msTokAdv {\append{\msTokAdv}{\spAdv}}
+    \global\set msTokMin {\append{\msTokMin}{\spMin}}
     \global\set msTokReach {\append{\msTokReach}{\spReach}}
     \musicSpaceWalk{\tail{\items}}
   \fi}
 
-// The advance for one note or rest (tok), given the tokens after it (rest).
-\newcommand{\musicSpaceNote}[tok, rest]{
+// What one note or rest needs of what is before it.
+\newcommand{\musicSpaceNote}[tok]{
   \musicParse{\tok}
   \global\set msDurOf {\put{\msDurOf}{\spI}{\msDur}}
   \global\set msDotOf {\put{\msDotOf}{\spI}{\msDot}}
@@ -1045,29 +1060,25 @@
     \global\set msStepOf = {put(msStepOf, spI, msOct * 7 + snI - msBase)}
   \fi
   \musicBarCount
-  \musicSpaceLength
+  \if {spPrev > 0}\if {msDurOf[spPrev] > 0} \musicNeed{spPrev}{spPrevNeed}{0} \fi\fi
   \if {msAcc != "none"}\musicSpaceAcc \fi
-  \global\set spSylEnd {0}
-  \if {spChW > 0 and spBoxEnd != "none"} \musicSpaceMove{spBoxEnd - spX} \fi
   \if {msLyr = 1 and msLetter != "r"}\musicSpaceSyllable \fi
-  \global\set spChNeed {0}
-  \global\set spChRight {0}
-  \if {spChW > 0} \musicSpaceChord{\rest} \fi
-  \global\set spAdv = {max(spLenNeed, spChNeed)}
+  \if {spChW > 0}
+    \if {spNameTok > 0} \musicNeed{spNameTok}{spNameEnd}{0} \fi
+    \global\set spNameTok {\spI}
+    \global\set spNameEnd = {spChW + (\if {msBoxes}\musicchordboxgap\else\musicchordgap\fi)}
+    \musicSpaceInk{spChW}
+    \global\set spChW {0}
+  \fi
   // A dynamic is under the next note, which is not a rest.
   \if {msLetter != "r" and spDynW > 0}
-    \global\set spDynEnd = {spX + spDynW}
-    \global\set spInk = {max(spInk, spDynEnd)}
+    \global\set spDynTok {\spI}
+    \global\set spDynEnd {\spDynW}
+    \musicSpaceInk{spDynW}
     \global\set spDynW {0}
   \fi
-  // How far this note's syllable and chord name reach from its head, and the cursor and staff end moving on by its
-  // advance.
-  \global\set spInk = {max(spInk, spX + spSylEnd, spX + spChRight)}
-  \global\set spX = {spX + spAdv}
-  \global\set spEnd {\spX}
-  \global\set spLastNote {\spI}
-  // This note is the one an accidental on the next note would have to clear: its head, and the overhang of the ledger line
-  // that it sits on or beyond, if it does.
+  // What comes next has to clear the head of this note, and the overhang of the ledger line that it sits on or beyond, if it
+  // does.
   \set sgLed {0}
   \if {msLetter != "r"}
     \set sgSt = {msStepOf[spI]}
@@ -1075,24 +1086,22 @@
     \if {sgSt >= 10} \set sgLed {1} \fi
   \fi
   \global\set spPrev {\spI}
-  \global\set spPrevAdv {\spAdv}
-  \global\set spPrevInk = {musicHeadWidth(msDur) + sgLed * 0.4 * g}}
+  \global\set spPrevInk = {musicHeadWidth(msDur) + sgLed * 0.4 * g}
+  \global\set spPrevNeed {\musicSpaceLength}}
 
 // How wide the head of a note of this length is.
 \newcommand{\musicHeadWidth}[dur: value]{\the{\if {dur = 1}\msWholeW\else\msHeadW\fi}}
 
-// The room the length of a note gives it, into spLenNeed: musicnote for a quarter, and musicspacing times as much for
-// each doubling, for the eye reads the time in the distances, though not in proportion. It is never less than what the
-// note is drawn with: its head, a dot, and a flag at the right of a stem that goes up, with a third of a space of white.
+// The least room that a note has: what it is drawn with, its head, a dot, and a flag at the right of a stem that goes up,
+// with three fifths of a space of white.
 \newcommand{\musicSpaceLength}{
-  \set slTimes = {musicspacing ^ log2(4 / msDur * (1 + msDot / 2))}
-  \set slInk = {musicHeadWidth(msDur) + 0.35 * g}
-  \if {msDot = 1} \set slInk = {slInk + 0.8 * g} \fi
+  \set slInk = {musicHeadWidth(msDur) + 0.6 * g}
+  \if {msDot = 1} \set slInk = {slInk + 0.75 * g} \fi
   \if {msDur >= 8 and spBeam = 0}
     \set slFlag = {musicFlagUp[msDur]}
-    \set slInk = {slInk + \glyphwidth{\musicfont}{\fs}{\slFlag}}
+    \set slInk = {slInk + \glyphwidth{\musicfont}{\fs}{\slFlag} - 0.25 * g}
   \fi
-  \global\set spLenNeed = {max(musicnote * slTimes, slInk)}}
+  \the{slInk}}
 
 // ---- The bars and the time -----------------------------------------------------
 // The time signature, into its two rows of glyphs (msTimeOver and msTimeUnder, one row for a sign) and the length of a
@@ -1167,7 +1176,7 @@
     \if {bcDone = 2} \musicBarWrong{\the\brN}{\musicFraction} \fi
   \fi \fi
   \if {bcDone > 0}
-    \global\set msBarEnds = {append(msBarEnds, size(msTokAdv) + 1)}
+    \global\set msBarEnds = {append(msBarEnds, size(msTokReach) + 1)}
     \global\set brHas {0}
     \global\set brNotes {0}
   \fi}
@@ -1178,22 +1187,14 @@
   \the{round(brHas * msBarUnit * frBy)}/\the{msBarUnit * frBy}}
 
 // An accidental is drawn to the left of its head (musicAccidental), into the gap after the note or the barline before, so
-// that gap must hold it: from the ink there, three-fifths of a staff space of white, then the sign. The advance of what
-// came before is widened to fit, and everything after moves right with it. The first note of the score has its sign after
-// the clef and the signatures, which leave it a space and a half; what it lacks is added to them (spFirstAcc).
+// that gap must hold it: from the ink there, three-fifths of a staff space of white, then the sign. The first note of the score
+// has its sign after the clef and the signatures, which leave it a space and a half; what it lacks is added to them
+// (spFirstAcc).
 \newcommand{\musicSpaceAcc}{
   \set saSt = {msStepOf[spI]}
   \musicAccLeft{saSt}
-  \if {spPrev > 0} \musicSpaceAccWiden
+  \if {spPrev > 0} \musicNeed{spPrev}{spPrevInk + 0.6 * g + msAccLeftV}{0}
   \else \global\set spFirstAcc = {max(0, msAccLeftV - 0.9 * g)} \fi}
-
-\newcommand{\musicSpaceAccWiden}{
-  \set swOld {\spPrevAdv}
-  \set swNew = {max(swOld, spPrevInk + 0.6 * g + msAccLeftV)}
-  \global\set msTokAdv {\put{\msTokAdv}{\spPrev}{\swNew}}
-  \global\set spX = {spX + swNew - swOld}
-  \global\set msTokX {\put{\msTokX}{\spI}{\spX}}
-  \if {msTokReach[spPrev] = 0} \global\set spEnd {\spX} \fi}
 
 // The marks that matter to the spacing: a beam opening and closing, since the notes in it have no flags, and the barlines.
 // What is neither a mark nor a dynamic was meant for a note, and musicParse says what is wrong with it.
@@ -1202,26 +1203,164 @@
   \if {tok not in \seq{[ ] ( ) < > = | || |. |: :|} and head(tok) != "!"}\musicParse{\tok} \fi
   \if {tok = "["} \global\set spBeam {1} \fi
   \if {tok = "]"} \global\set spBeam {0} \fi
-  \if {tok = "|"} \musicBarEnd{1} \musicSpaceBar{0.6}{0.08} \fi
-  \if {tok = "||"} \musicBarEnd{0} \musicSpaceBar{0.7}{0.53} \fi
-  \if {tok = "|."} \musicBarEnd{2} \musicSpaceBar{0.8}{0.8} \fi
-  \if {tok = "|:"} \musicBarEnd{0} \musicSpaceBar{1.0}{1.17} \fi
-  \if {tok = ":|"} \musicBarEnd{0} \musicSpaceBar{0.9}{1.2} \fi}
+  \if {tok = "|"} \musicBarEnd{1} \musicSpaceBar{0.095} \fi
+  \if {tok = "||"} \musicBarEnd{0} \musicSpaceBar{0.545} \fi
+  \if {tok = "|."} \musicBarEnd{2} \musicSpaceBar{0.8} \fi
+  \if {tok = "|:"} \musicBarEnd{0} \musicSpaceBar{1.17} \fi
+  \if {tok = ":|"} \musicBarEnd{0} \musicSpaceBar{1.2} \fi}
 
-// A barline in the plan, as musicWalk advances past it (adv, in musicnote) and as far right as its rules and dots
-// reach from its x (reach, in staff spaces) — where the staff ends if it closes the score.
-\newcommand{\musicSpaceBar}[adv: value, reach: value]{
-  \global\set spAdv = {adv * musicnote}
+// A barline in the plan, whose rules and dots reach as far right of its x as `reach`, in staff spaces: where the staff ends
+// if it closes the score. The note after it is 1.1 spaces from there, in every line, however far the notes are spread.
+\newcommand{\musicSpaceBar}[reach: value]{
   \global\set spReach = {reach * g}
-  // A line may end here, so a syllable, the letters of a dynamic and a chord box end before it does.
-  \if {spWordEnd != "none"} \musicSpaceMove{spWordEnd - musiclyricgap - spX - spReach} \fi
-  \if {spDynEnd != "none"} \musicSpaceMove{spDynEnd - spX - spReach} \fi
-  \if {spBoxEnd != "none"} \musicSpaceMove{spBoxEnd - musicchordboxgap - spX - spReach} \fi
+  \global\set spMin = {spReach + 1.1 * g}
+  // The note before it keeps clear of it, with its ledger line.
+  \if {spPrev > 0}\if {msDurOf[spPrev] > 0}
+    \musicNeed{spPrev}{max(spPrevNeed, spPrevInk + 0.8 * g)}{0}
+  \fi\fi
+  // Where a line ends here, a syllable, the letters of a dynamic and a chord box end before it does.
+  \if {spWordTok > 0} \musicNeed{spWordTok}{spSylEnd - spReach}{1} \fi
+  \if {spDynTok > 0} \musicNeed{spDynTok}{spDynEnd - spReach}{1} \fi
+  \if {msBoxes and spNameTok > 0} \musicNeed{spNameTok}{spNameEnd - musicchordboxgap - spReach}{1} \fi
   \global\set spPrev {\spI}
-  \global\set spPrevAdv {\spAdv}
-  \global\set spPrevInk {\spReach}
-  \global\set spEnd = {spX + spReach}
-  \global\set spX = {spX + spAdv}}
+  \global\set spPrevInk {\spReach}}
+
+// ---- The columns ---------------------------------------------------------------
+// Everything that has a place in time is a column: a note or a rest, a strum that comes while a note is held, and a barline;
+// and what ends the notes where no barline does. A column has in coTok its place in the list; in coIdeal how far it is to the
+// next where nothing is in the way, before the notes are spread or drawn together; in coLess what is taken from that however
+// they are; in coMin the least it is; and in coNeeds, as msNeeds has them, what it needs of the columns before.
+//
+// The distances go by the length of the notes, for the eye reads the time in them, though not in proportion: musicnote for a
+// quarter, and musicspacing times as much for each doubling. Under strums they are in proportion, since the strums are to be played as
+// they stand: every beat is as long as the others, and what a barline takes is taken from the beat before it. A quarter then
+// has as much as the strums that are closest to one another need, up to 1.6 times musicnote.
+//
+// msColOf has the column of a token, that of the next for a mark; skCol that of a strum. coFull and coNarrow are where the
+// columns stand in one endless line, with their ideal distances and drawn together as closely as a line may be (msLeast).
+\newcommand{\musicColumns}{
+  \global\set coTok {\seq{}}
+  \global\set coIdeal {\seq{}}
+  \global\set coLess {\seq{}}
+  \global\set coMin {\seq{}}
+  \global\set coNeeds {\map{}}
+  \global\set msColOf {\seq{}}
+  \global\set skCol {\seq{}}
+  \global\set msLeast {0.85}
+  \set rate {\musicnote}
+  \if {skN > 0}
+    \musicStrumRate
+    \global\set msLeast = {0.85 * musicnote / rate}
+  \fi
+  \set k {1}
+  \for\i{\range{1}{\size{\msList}}}{
+    \global\set msColOf = {append(msColOf, size(coTok) + 1)}
+    \if {msDurOf[i] > 0}
+      \set long = {musicNoteLength(i)}
+      \if {skN > 0}
+        \if {i in msLongRests} \set long = {msLongRests[i]} \fi
+        \set ideal = {rate * 4 * long}
+      \else
+        \set ideal = {musicnote * musicspacing ^ log2(4 * long)}
+      \fi
+      \musicColumn{i}{0}
+      \set part {0}
+      \while {k <= skN and skTok[min(k, max(skN, 1))] = i}{
+        \if {skPart[k] > part}
+          \global\set coIdeal = {append(coIdeal, (skPart[k] - part) * ideal)}
+          \set part = {skPart[k]}
+          \musicColumn{i}{0}
+        \fi
+        \global\set skCol = {append(skCol, size(coTok))}
+        \set k = {k + 1}}
+      \global\set coIdeal = {append(coIdeal, (1 - part) * ideal)}
+    \else \if {msTokReach[i] > 0}
+      \if {skN > 0 and size(coTok) > 0} \global\set coLess = {put(coLess, size(coLess), msTokMin[i])} \fi
+      \musicColumn{i}{msTokMin[i]}
+      \global\set coIdeal = {append(coIdeal, 0)}
+    \fi \fi}
+  \global\set coN = {size(coTok)}
+  \if {coN > 0}\if {msDurOf[last(coTok)] > 0}
+    \musicColumn{size(msList) + 1}{0}
+    \global\set coIdeal = {append(coIdeal, 0)}
+    \global\set coN = {coN + 1}
+  \fi\fi
+  \for\need{\msNeeds}{
+    \set to {\coN}
+    \if {need[1] <= size(msList)} \set to = {msColOf[need[1]]} \fi
+    \musicColumnNeed{to}{msColOf[need[2]]}{need[3]}{need[4]}}
+  \if {skN > 0} \musicStrumRoom \fi
+  \musicPlace{msLeast}{1}{coN}
+  \global\set coNarrow {\plX}
+  \musicPlace{1}{1}{coN}
+  \global\set coFull {\plX}}
+
+\newcommand{\musicColumn}[i: value, least: value]{
+  \global\set coTok = {append(coTok, i)}
+  \global\set coMin = {append(coMin, least)}
+  \global\set coLess = {append(coLess, 0)}}
+
+\newcommand{\musicColumnNeed}[to: value, from: value, by: value, end: value]{
+  \set had {\seq{}}
+  \if {to in coNeeds} \set had = {coNeeds[to]} \fi
+  \global\mapset coNeeds {\to} {\append{\had}{\seq{\from \by \end}}}}
+
+// Where the columns from a to b stand, a at 0, when the ideal distances are taken `spread` times: into plX the place of each, by its
+// number less a - 1, and into plEnd that of b. Each stands as near to the one before as its distance has it, unless it needs more.
+// Where a note after a barline has to go farther, as for its syllable, the barline goes with it.
+// plSlope is how much farther b would go for each 1 more of spread: the distances that give way, on the way to b.
+\newcommand{\musicPlace}[spread: value, a: value, b: value]{
+  \set at {0}
+  \set slope {0}
+  \set xs {\seq{0}}
+  \set slopes {\seq{0}}
+  \if {b > a}
+    \for\j{\range{\the{a + 1}}{\b}}{
+      \set free = {coIdeal[j - 1] * spread - coLess[j - 1]}
+      \if {free > coMin[j - 1]}
+        \set at = {at + free}
+        \set slope = {slope + coIdeal[j - 1]}
+      \else \set at = {at + coMin[j - 1]} \fi
+      \set near {\at}
+      \if {j in coNeeds}
+        \for\need{\the{coNeeds[j]}}{
+          \if {need[1] >= a and (need[3] = 0 or j = b)}
+            \if {need[1] = j - 1} \set near = {max(near, xs[j - a] + need[2])} \fi
+            \if {xs[need[1] - a + 1] + need[2] > at}
+              \set at = {xs[need[1] - a + 1] + need[2]}
+              \set slope = {slopes[need[1] - a + 1]}
+            \fi
+          \fi}
+      \fi
+      \if {coMin[j - 1] > 0 and j > a + 1 and at > near}
+        \set xs = {put(xs, j - a, xs[j - a] + at - near)}
+        \set slopes = {put(slopes, j - a, slope)}
+      \fi
+      \set xs = {append(xs, at)}
+      \set slopes = {append(slopes, slope)}}
+  \fi
+  \global\set plX {\xs}
+  \global\set plEnd {\at}
+  \global\set plSlope {\slope}}
+
+// Places the columns from a to b so that b is at `room`, with the distances that give way spread or drawn together, all by the
+// same factor. That is found from above by Newton's method, which is exact after a few steps, since the place of b is made of
+// straight pieces that only grow steeper. Where the notes need more room even when they are as close as may be, they have it.
+\newcommand{\musicFill}[room: value, a: value, b: value]{
+  \set ideal {0}
+  \set less {0}
+  \if {b > a}\for\j{\range{\a}{\the{b - 1}}}{
+    \set ideal = {ideal + coIdeal[j]}
+    \set less = {less + coLess[j]}}\fi
+  \set spread {1}
+  \if {ideal > 0} \set spread = {max(msLeast, (room + less) / ideal)} \fi
+  \set steps {0}
+  \set done {false}
+  \while {not done}{
+    \musicPlace{spread}{a}{b}
+    \set steps = {steps + 1}
+    \if {plEnd - room < 0.000001 or plSlope <= 0 or spread <= msLeast or steps > 20} \set done {true}
+    \else \set spread = {max(msLeast, spread - (plEnd - room) / plSlope)} \fi}}
 
 // ---- The strums ----------------------------------------------------------------
 // strums: is a line over the staff in a rhythm of its own. Each strum is d, u or b for down, up and a bass note, or r where
@@ -1238,8 +1377,7 @@
   \if {musicstrumhead not in \seq{open solid}} \musicNoHead \fi
   \musicStrumRead
   \musicStrumBars
-  \musicStrumPlace
-  \if {skN > 0} \musicStrumRoom \fi}
+  \musicStrumPlace}
 
 \set musicBarlines {\seq{| || |. |: :|}}
 
@@ -1308,6 +1446,7 @@
   \global\set msBarNotes {\seq{}}
   \global\set msBarLens {\seq{}}
   \global\set msBarShut {\seq{}}
+  \global\set msLongRests {\map{}}
   \set notes {\seq{}}
   \set long {0}
   \for\i{\range{1}{\size{\msList}}}{
@@ -1330,7 +1469,10 @@
 
 \newcommand{\musicStrumBarShut}[i: value]{
   // A whole rest alone lasts as long as the bar.
-  \if {size(notes) = 1 and msBarLen > 0}\if {msRestOf[notes[1]] = 1 and msDurOf[notes[1]] = 1} \set long {\msBarLen} \fi\fi
+  \if {size(notes) = 1 and msBarLen > 0}\if {msRestOf[notes[1]] = 1 and msDurOf[notes[1]] = 1}
+    \set long {\msBarLen}
+    \global\mapset msLongRests {\the{notes[1]}} {\long}
+  \fi\fi
   \global\set msBarNotes = {append(msBarNotes, notes)}
   \global\set msBarLens = {append(msBarLens, long)}
   \global\set msBarShut = {append(msBarShut, i)}}
@@ -1345,6 +1487,7 @@
   \global\set skTok {\seq{}}
   \global\set skPart {\seq{}}
   \global\set skWhat {\seq{}}
+  \global\set skAt {\seq{}}
   \set skBad {\seq{}}
   \set stCount = {size(stLens)}
   \set bars = {size(msBarLens)}
@@ -1409,6 +1552,7 @@
         \global\set skTok = {append(skTok, notes[j])}
         \global\set skPart = {append(skPart, part)}
         \global\set skWhat = {append(skWhat, musicStrumWhat(s, notes[j]))}
+        \global\set skAt = {append(skAt, msStrumAt[s])}
       \fi}
   \fi}
 
@@ -1457,45 +1601,36 @@
 
 \newcommand{\musicStrumWide}[what]{\if {what in \seq{d u}}\the{musicstrumwidth}\else\the{musicbasssize}\fi}
 
-// Where the middle of the strum k is in the plan, from the left edge of the first note: over the middle of the head of its
-// note, and as much farther as a part of the way to what follows as the time goes.
-\newcommand{\musicStrumX}[k: value]{\the{msTokX[skTok[k]] + skPart[k] * msTokAdv[skTok[k]] + musicStrumHead(k)}}
-
 // Half the width of the head that the strum k stands over, or would.
 \newcommand{\musicStrumHead}[k: value]{\if {skPart[k] = 0}\the{musicHeadWidth(msDurOf[skTok[k]]) / 2}\else\the{msHeadW / 2}\fi}
 
-// Moves the notes apart where two strums would come closer than musicstrumgap, or one would go past the barline.
+// How far a quarter note goes, into `rate`: musicnote, or as much as the strum of a bar needs that comes soonest after the
+// one before it, though no more than 1.6 times musicnote.
+\newcommand{\musicStrumRate}{
+  \set most {\musicnote}
+  \for\k{\range{1}{\skN}}{
+    \if {k > 1}\if {skAt[k] > skAt[k - 1]}
+      \set most = {max(most, musicStrumApart(k) / (4 * (skAt[k] - skAt[k - 1])))}
+    \fi\fi}
+  \keep\set rate = {min(most, 1.6 * musicnote)}}
+
+// How far the middle of the strum k has to be from that of the one before.
+\newcommand{\musicStrumApart}[k: value]{\the{(musicStrumWide(skWhat[k - 1]) + musicStrumWide(skWhat[k])) / 2 + musicstrumgap}}
+
+// Two strums come no closer than musicstrumgap, and none goes past the barline after it. The middle of a strum is over that
+// of the head of its note, and one that comes while a note is held stands as if it had a head too.
 \newcommand{\musicStrumRoom}{
   \for\k{\range{1}{\skN}}{
-    \set half = {musicStrumWide(skWhat[k]) / 2}
-    \if {k > 1}
-      \set lack = {musicStrumX(k - 1) + musicStrumWide(skWhat[k - 1]) / 2 + musicstrumgap + half - musicStrumX(k)}
-      \set share = {1 - skPart[k - 1]}
-      \if {skTok[k] = skTok[k - 1]} \set share = {skPart[k] - skPart[k - 1]} \fi
-      \if {lack > 0.0001} \musicStrumWiden{skTok[k - 1]}{lack / share} \fi
-    \fi
-    \set after = {skTok[k] + 1}
-    \while {after < size(msList) and msTokReach[after] = 0 and msDurOf[after] = 0}{\set after = {after + 1}}
-    \if {after <= size(msList)}\if {msTokReach[after] > 0}
-      \set lack = {musicStrumX(k) + half - msTokX[after]}
-      \if {lack > 0.0001} \musicStrumWiden{skTok[k]}{lack / (1 - skPart[k])} \fi
-    \fi\fi}}
+    \if {k > 1} \musicColumnNeed{skCol[k]}{skCol[k - 1]}{musicStrumApart(k) + musicStrumHead(k - 1) - musicStrumHead(k)}{0} \fi
+    \set after = {skCol[k] + 1}
+    \while {after < coN and msDurOf[min(coTok[after], size(msList))] > 0}{\set after = {after + 1}}
+    \musicColumnNeed{after}{skCol[k]}{musicStrumHead(k) + musicStrumWide(skWhat[k]) / 2}{0}}}
 
-// Gives the note at the place i more room after it.
-\newcommand{\musicStrumWiden}[i: value, by: value]{
-  \global\set msTokAdv = {put(msTokAdv, i, msTokAdv[i] + by)}
-  \set moved {\seq{}}
-  \for\x{\msTokX}{\if {forloop.index > i} \set moved = {append(moved, x + by)} \else \set moved = {append(moved, x)} \fi}
-  \global\set msTokX {\moved}
-  \global\set msPlanEnd = {msPlanEnd + by}
-  \global\set msPlanInk = {msPlanInk + by}}
-
-// Draws the strums over the notes of a system, which begins at lead and is stretched as its notes are.
+// Draws the strums over the notes of a system, which begins at lead.
 \newcommand{\musicStrumsDraw}[lead: value]{
   \for\k{\range{1}{\skN}}{
     \if {syS <= skTok[k] <= syE}
-      \set head = {musicStrumHead(k)}
-      \musicStrumDraw{lead + head + (musicStrumX(k) - head - msTokX[syS]) * msStretch}{\the{skWhat[k]}}
+      \musicStrumDraw{lead + coX[skCol[k]] - msTokX[syS] + musicStrumHead(k)}{\the{skWhat[k]}}
     \fi}}
 
 // One strum with its middle at x: an arrow down or up, or the number of a string in a ring.
@@ -1586,8 +1721,8 @@
   \set bmS {-1}
   \if {bmBelow > bmAbove} \set bmS {1} \fi
   \if {bmBelow = bmAbove and total(bmSteps) < 4 * size(bmSteps)} \set bmS {1} \fi
-  \set bmStemAt {\msStemHalf}
-  \if {bmS = 1} \set bmStemAt = {msHeadW - msStemHalf} \fi
+  \set bmStemAt {\msStemIn}
+  \if {bmS = 1} \set bmStemAt = {msHeadW - msStemIn} \fi
   //
   \set bmFrom = {msTokX[head(bmHeads)]}
   \set bmSpan = {msTokX[last(bmHeads)] - bmFrom}
@@ -1756,9 +1891,9 @@
 
 // A slur and a tie are thin at their ends and thick in the middle: the area between two curves, whose control points are
 // msSwell past those of the arc and as much before them, with a line msArcPen thick around it, all in staff spaces. So
-// they are 0.1 thick at the ends and, as a curve goes three quarters of the way to its control points, 0.22 in the middle.
-\set msArcPen {0.1}
-\set msSwell {0.08}
+// they are 0.08 thick at the ends and, as a curve goes three quarters of the way to its control points, 0.185 in the middle.
+\set msArcPen {0.08}
+\set msSwell {0.07}
 
 // A note of the slur, of which slpA is the first and slpB the last.
 \newcommand{\musicSlurPlanNote}[j]{
@@ -2044,54 +2179,30 @@
   \global\set msDynI = {msDynI + 1}
   \keep\set msUnder = {msBottom + msDynLanes[msDynTokGrp[msDynI]] * g}}
 
-// The syllable of the sung note spJ. Where it would begin before spWordEnd, which is as far as the last syllable goes with
-// the gap after it, and a hyphen with a second gap when the two are one word, the note is moved along.
+// The syllable of the sung note spJ, which keeps clear of the last one, with room for a hyphen where the two are one word, and
+// for the shortest line (musicLyricExtend) after a word that is held.
 \newcommand{\musicSpaceSyllable}{
   \set sk {\spJ}
   \if {sk <= msSylN}\if {msSylT[sk] != "_"}
     \set skAt = {musicSylStart(sk, musicHeadWidth(msDur))}
-    \if {spWordEnd != "none"} \musicSpaceMove{spWordEnd - spX - skAt} \fi
+    \if {spWordTok > 0} \musicNeed{spWordTok}{spWordEnd - skAt}{0} \fi
+    \global\set spWordTok {\spI}
+    \global\set spWordOpen = {1 - msSylH[sk]}
     \global\set spSylEnd = {skAt + msSylW[sk]}
-    \global\set spWordEnd = {spX + spSylEnd + musiclyricgap + msSylH[sk] * (msHyphW + musiclyricgap)}
+    \global\set spWordEnd = {spSylEnd + musiclyricgap + msSylH[sk] * msHyphW}
+    \if {sk < msSylN and msSylH[sk] = 0}\if {msSylT[sk + 1] = "_"}
+      \global\set spWordEnd = {max(spWordEnd, spSylEnd + 1.35 * g + musiclyricgap / 2)}
+    \fi\fi
+    \musicSpaceInk{spSylEnd}
+  \else
+    // The last note of a word that is held is far enough from its end for the shortest line.
+    \set skLast {true}
+    \if {sk < msSylN}\if {msSylT[sk + 1] = "_"} \set skLast {false} \fi\fi
+    \if {skLast and spWordTok > 0 and spWordOpen = 1}
+      \musicNeed{spWordTok}{spSylEnd + 1.35 * g - musicHeadWidth(msDur)}{0}
+    \fi
   \fi\fi
   \global\set spJ = {sk + 1}}
-
-// Moves the token spI, and the barlines and marks between it and the last note before it, further from that note, if `by`
-// is more than nothing.
-\newcommand{\musicSpaceMove}[by: value]{
-  \if {by > 0 and spLastNote > 0}
-    \global\set msTokAdv = {put(msTokAdv, spLastNote, msTokAdv[spLastNote] + by)}
-    \for\j{\range{spLastNote + 1}{spI}}{\global\set msTokX = {put(msTokX, j, msTokX[j] + by)}}
-    \if {spLastNote = spPrev} \global\set spPrevAdv = {spPrevAdv + by} \fi
-    \global\set spX = {spX + by}
-  \fi}
-
-// A chord name on this note or rest: when the next note or rest also names a chord, or nothing follows, the
-// name needs its own width and the gap before the next can begin.
-\newcommand{\musicSpaceChord}[rest]{
-  \global\set spChRight {\spChW}
-  \if {msBoxes}
-    \global\set spBoxEnd = {spX + spChW + musicchordboxgap}
-  \else
-    \musicNextChord{\rest}
-    \if {msNextChord = 1}
-      \set scw {\spChW}
-      \global\set spChNeed = {scw + musicchordgap}
-    \fi
-  \fi
-  \global\set spChW {0}}
-
-// Whether the next note or rest in `items` carries a chord name (1 when the list ends first, since a name on the
-// last note must still fit inside the score), into msNextChord.
-\newcommand{\musicNextChord}[items]{
-  \if {given(items)}
-    \musicTokKind{\head{\items}}
-    \if {msKind = "chord"} \global\set msNextChord {1}
-    \else \if {msKind = "note"} \global\set msNextChord {0}
-    \else \musicNextChord{\tail{\items}}
-    \fi \fi
-  \else \global\set msNextChord {1}
-  \fi}
 
 // Classify a score token into msKind: `chord` for a "…" name, `note` for a note or rest, `mark` for everything
 // else (brackets, barlines, dynamics, hairpins), which takes no room of its own.
@@ -2109,8 +2220,8 @@
 // of the staff's lines, half a line's thickness past the middle of them, so that the corners are full.
 \newcommand{\musicBarRule}[x: value, thick: value]{
   \nofill \stroke{\msInk} \linethickness{thick * g} \linecap{butt}
-  \line{(x, msBottom - 0.065 * g) (x, msTop + 0.065 * g)}}
-\newcommand{\musicBarThin}[x: value]{\musicBarRule{x}{0.16}}
+  \line{(x, msBottom - 0.05 * g) (x, msTop + 0.05 * g)}}
+\newcommand{\musicBarThin}[x: value]{\musicBarRule{x}{0.19}}
 \newcommand{\musicBarThick}[x: value]{\musicBarRule{x}{0.5}}
 
 \newcommand{\musicBarDots}[x: value]{
@@ -2244,15 +2355,15 @@
 // a thirty-second and shorter notes go on past the end of the stem, which is drawn as far as they do.
 \newcommand{\musicStem}{
   \set msStemTop = {msBottom + msTipOf[msTokI] * g}
-  \set msStemX = {msX + msStemHalf}
+  \set msStemX = {msX + msStemIn}
   \set msStemFoot = {ny - msStemAttach}
   \if {msStemUp = 1}
-    \set msStemX = {msX + msHeadW - msStemHalf}
+    \set msStemX = {msX + msHeadW - msStemIn}
     \set msStemFoot = {ny + msStemAttach}
   \fi
   \set msStemEnd {\msStemTop}
   \if {msDur >= 8 and msBeam = 0} \musicFlag \fi
-  \nofill \stroke{\msInk} \linethickness{0.12 * g}
+  \nofill \stroke{\msInk} \linethickness{2 * msStemHalf}
   \line{\msStemX \msStemFoot  \msStemX \msStemEnd}}
 
 // How far the flags of a note of this length go on past the end of its stem.
@@ -2301,12 +2412,12 @@
   \polygon{(bdFrom, bdLeft - bdHalf) (bdTo, bdRight - bdHalf) (bdTo, bdRight + bdHalf) (bdFrom, bdLeft + bdHalf)}}
 
 // The middle of the stem of the note at the place n, in the system that is being drawn.
-\newcommand{\musicBeamX}[n: value]{\the{syLead + (msTokX[n] - msTokX[syS]) * msStretch + msStemHalf + msUpOf[n] * (msHeadW - 2 * msStemHalf)}}
+\newcommand{\musicBeamX}[n: value]{\the{syLead + msTokX[n] - msTokX[syS] + msStemIn + msUpOf[n] * (msHeadW - 2 * msStemIn)}}
 
 // Ledger lines for a note that sits outside the staff: short rules on the even steps between the staff edge
 // and the note (step 0 is the bottom line, step 8 the top), centred on the head and overhanging it a little.
 \newcommand{\musicLedgers}[step: value]{
-  \nofill \stroke{\msInk} \linethickness{0.16 * g}
+  \nofill \stroke{\msInk} \linethickness{0.18 * g}
   \if {step <= -2}
     \set nb = {floor((0 - step) / 2)}
     \for\k{\range{1}{\nb}}{
@@ -2322,6 +2433,19 @@
     }
   \fi}
 
+// How far a whole rest at the place i is moved to be in the middle of its bar, where it is alone in it.
+\newcommand{\musicRestMiddle}[i: value]{
+  \set before {0}
+  \set after {0}
+  \for\j{\range{1}{\size{\msList}}}{
+    \if {msDurOf[j] > 0 or msTokReach[j] > 0}
+      \if {j < i} \set before {\j} \fi
+      \if {j > i and after = 0} \set after {\j} \fi
+    \fi}
+  \set alone {false}
+  \if {after > 0}\if {msTokReach[after] > 0} \set alone = {\if {before = 0}true\else\the{msTokReach[before] > 0}\fi} \fi\fi
+  \if {alone}\the{(msTokX[after] - msTokX[i] - 1.1 * g - \glyphwidth{\musicfont}{\fs}{\rsCode}) / 2}\else 0\fi}
+
 // A rest sized to its duration, stamped from the music font. A whole rest hangs under the second line from the
 // top, and all the others are drawn by the font about the middle line. Its dot is in the space above that line.
 \newcommand{\musicRest}{
@@ -2329,6 +2453,7 @@
   \set rsY {\msMiddle}
   \if {msDur = 1} \set rsY = {msBottom + 3 * g} \fi
   \set rsCode = {musicRests[msDur]}
+  \if {msDur = 1} \set msX = {msX + musicRestMiddle(msTokI)} \fi
   \fontglyph[anchor=baseline]{\msX \rsY}{\musicfont}{\fs}{\rsCode}
   \set msNoteW {\glyphwidth{\musicfont}{\fs}{\rsCode}}
   \if {msDot = 1}
@@ -2398,7 +2523,7 @@
   \if {msSlurStarted = 1 and msSlur = 1}
     \set slArc {\slpArc}
     \if {msSlurCut = 1}
-      \musicSlurFit{\msSlurA}{\msSlurB}{\the{syLead - msTokX[syS] * msStretch}}{\msStretch}{\msSlurXst}{\msSlurXen}
+      \musicSlurFit{\msSlurA}{\msSlurB}{\the{syLead - msTokX[syS]}}{1}{\msSlurXst}{\msSlurXen}
       \set slArc {\slfArc}
     \fi
     \set slFoot {\msBottom}

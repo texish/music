@@ -1,0 +1,2 @@
+\score[key=G, time=3/4, width=432pt, strums={r4 | d4 d8 u8 d4 | d4 d8 u8 d4 | d4 d8 u8 d4 | d4 d8 u8}, lyrics={Come, thou Fount of ev -- ery bless -- ing, Tune my heart to sing thy grace;}]{
+  [ b8 a8 ] | "G" g4 g4 [ b8 d'8 ] | "D" a4 a4 [ d'8 e'8 ] | "C" d'4 b4 [ a8 g8 ] | "G" g2 ||}

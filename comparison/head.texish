@@ -1,0 +1,7 @@
+// What all the pieces for texish have: a staff space of 5 points, as the pieces for LilyPond have.
+\usepackage{music}
+\usepackage{chords}
+\usepackage{document}
+\set parindent {0}
+\renewcommand{\footline}{}
+\renewcommand{\musicgap}{5pt}
