@@ -424,7 +424,7 @@ scaled()
   measured(options: string) -> Vector[real] =
     val score = s"\\score[chordboxes, strums=d u]${inNoTime(options)}{\"A\" g \"E\" a}"
     val done =
-      using("music", s"$shapes\\setbox b \\hbox{$score}\\set wide {\\wd b}\\set high {\\ht b}")
+      using("music", s"$shapes\\setbox whole \\hbox{$score}\\set wide {\\wd whole}\\set high {\\ht whole}")
     ["wide", "high"].map(name -> done.value(name).toString.stripSuffix("pt").toReal)
   for (small, plain) in measured("[scale=0.5]").zip(measured("")) do
     assertNear(small, plain / 2.0, 0.001)
