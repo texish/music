@@ -11,3 +11,5 @@
 sd = { \override TextScript.self-alignment-X = #CENTER \override TextScript.parent-alignment-X = #CENTER \textLengthOn }
 D = _\markup \center-align \combine \draw-line #'(0 . 2) \arrow-head #Y #DOWN ##f
 U = _\markup \center-align \combine \draw-line #'(0 . -2) \arrow-head #Y #UP ##f
+% A slur or a tie holds a syllable, and a beam does not.
+\layout { \context { \Staff melismaBusyProperties = #'(melismaBusy slurMelismaBusy tieMelismaBusy) } }
