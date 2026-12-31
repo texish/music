@@ -192,7 +192,7 @@ roomForExtender()
 
 @test("a barline goes with the note after it, where the words need more room")
 barlineWithNote()
-  val drawn = musicIn(raw"\score[lyrics=Wonderfully marvellously]{c4 | d4 |}")
+  val drawn = musicIn(raw"\set musicwidth {600}\score[lyrics=Wonderfully marvellously]{g4 | a4 |}")
   val notes = heads(drawn)
   assert(notes(1).x - notes(0).x > 2.0 * noteAdvance)
   assertNear(notes(1).x - barlines(drawn)(0).from.0, 1.195 * 8.0, 0.001)

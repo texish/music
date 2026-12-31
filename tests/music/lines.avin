@@ -75,15 +75,16 @@ sharedRoom()
   "the notes of a line are drawn together by a sixth at most, where that keeps a bar more in it"
 )
 drawnTogether()
-  val natural = scoreBoxes(raw"\score{c d e f | c d e f |.}")(0).width
-  val close = linesOf("c d e f | c d e f |.", width = 215)
-  assert(natural > 215.0)
+  inWidth(width: real) -> Vector[Box] =
+    scoreBoxes(s"\\set musicwidth {$width}\\score{c d e f | c d e f |.}")
+  val natural = inWidth(600.0)(0).width
+  val close = inWidth(natural - 12.0)
   assertEq(close.length, 1)
-  assertNear(close(0).width, 215.0, 0.001)
+  assertNear(close(0).width, natural - 12.0, 0.001)
   val rooms = steps(heads(opsOf(close(0))).map(_.x))
   assertNear(rooms(0), rooms(5), 0.001)
   assert(0.85 * noteAdvance <= rooms(0) < noteAdvance)
-  assertEq(linesOf("c d e f | c d e f |.", width = 180).length, 2)
+  assertEq(inWidth(natural - 40.0).length, 2)
 
 @test("a score that is no longer than a line is as wide as it is")
 shortScore()

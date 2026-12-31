@@ -267,7 +267,7 @@ evenStrums()
     // two eighths need twice as much as one strum needs, and a quarter has as much
     assert(beat >= 2.0 * (arrowWidth + strumGap) - 0.001)
     for (x, k) in at.zipWithIndex do
-      assertNear(x - at(0), beat * (3.0 * real(k / 4) + times(k % 4)), 0.001)
+      assertNear(x - at(0), beat * (3.0 * real(k / 4) + times(k rem 4)), 0.001)
 
 @test("strums that are close in time make a quarter longer, though not past 1.6 times musicnote")
 longestQuarter()

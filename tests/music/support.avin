@@ -47,8 +47,9 @@ val noteAdvance = 22.0
 
 val eightWide = raw"\set musicgap {8}\set musicnote {22}"
 
-// The width of the rules that are hairpins and stems, and how thick a beam is.
+// The width of the rules that are hairpins and barlines, and how thick a beam is.
 val hairpinWidth = 0.96
+val barWidth = 1.52
 val beamWidth = 4.0
 
 // A straight line from one point to another.
@@ -80,10 +81,9 @@ private segmentsWhere(ops: Vector[PictureOp], isWidth: real -> bool) -> Vector[S
     _ -> ()
   found.result()
 
-// The barlines of a score, which are as high as the staff.
+// The barlines of a score, by the width of their rule, wherever the staff stands.
 barlines(ops: Vector[PictureOp]) -> Vector[Segment] =
-  uprightLines(ops)
-    .filter(s -> s.from.1 < footLine and s.to.1 > topLine and s.to.1 - s.from.1 < 33.0)
+  segmentsWhere(ops, w -> (w - barWidth).abs < 0.000000001).filter(_.isUpright)
 
 // The distances between numbers that follow one another.
 steps(places: Vector[real]) -> Vector[real] =
