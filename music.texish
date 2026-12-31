@@ -2195,8 +2195,8 @@
 
 // How far over the staff the strums and the names or boxes of chords have to begin, in staff spaces, into msUnderStrums and
 // msUnderNames: three fifths of a space over all that the notes under them have. An arrow or a ring stands over the head,
-// so that the end of a stem at the side of that may reach up to the arrow's own foot, and nearly to the ring's. A name is over every note
-// that begins before its end.
+// and the end of a stem at the side of that is half a space under its foot, as a fermata is over a note: closer than that the two look
+// joined. A name is over every note that begins before its end.
 \newcommand{\musicOverPlan}{
   \global\set msUnderStrums {0}
   \global\set msUnderNames {0}
@@ -2207,7 +2207,7 @@
       // One that comes while the note is held has only a slur or a tie under it.
       \if {skPart[k] = 0 or top[2] = 0}
         \set clear {0.6}
-        \if {top[2] = 1} \set clear = {\if {skWhat[k] in \seq{d u}}0.1\else 0.3\fi} \fi
+        \if {top[2] = 1} \set clear {0.5} \fi
         \global\set msUnderStrums = {max(msUnderStrums, top[1] - 4 + clear)}
       \fi
     \fi}
