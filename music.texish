@@ -86,12 +86,13 @@
 // The bars are parted by |, and begin again when the notes have more: strums=d1 is one strum in every bar, strums=d d d d
 // one on every beat, strums=b4 d4 d4 a bass note and two strums. After an upbeat they begin with the first whole bar,
 // unless their own first bar is as short as the upbeat. A strum that comes while a note is held stands between that note and
-// the next, as far along as the time goes, and the notes move apart where the strums need it. A bar of strums that does
-// not last as long as that of the notes gives a warning.
+// the next, as far along as the time goes, and the notes are spaced so that every beat is as long as the others. A bar of
+// strums that does not last as long as that of the notes gives a warning.
 //
 // Heads, clefs, flags, rests, accidentals and time-signature figures are glyphs of the music font, stamped with \fontglyph;
-// stems, beams, slurs, staff lines, ledger lines and barlines are drawn, in the thicknesses that SMuFL gives for its
-// reference font. As a staff space is a quarter of the em, the font is set at a size of four staff spaces (\set fs inside
+// stems, beams, slurs, staff lines, ledger lines and barlines are drawn. A line of the staff is
+// thinner than a stem, and a barline and a ledger line are thicker, so that on paper and on a screen the notes stand out from
+// the staff. As a staff space is a quarter of the em, the font is set at a size of four staff spaces (\set fs inside
 // \score) and its own coordinates fall straight onto the staff.
 
 \usepackage{drawing}
@@ -1279,12 +1280,13 @@
       \musicColumn{i}{msTokMin[i]}
       \global\set coIdeal = {append(coIdeal, 0)}
     \fi \fi}
-  \global\set coN = {size(coTok)}
-  \if {coN > 0}\if {msDurOf[last(coTok)] > 0}
+  \set ended {0}
+  \if {size(coTok) > 0}\if {msDurOf[last(coTok)] = 0} \set ended {1} \fi\fi
+  \if {ended = 0}
     \musicColumn{size(msList) + 1}{0}
     \global\set coIdeal = {append(coIdeal, 0)}
-    \global\set coN = {coN + 1}
-  \fi\fi
+  \fi
+  \global\set coN = {size(coTok)}
   \for\need{\msNeeds}{
     \set to {\coN}
     \if {need[1] <= size(msList)} \set to = {msColOf[need[1]]} \fi

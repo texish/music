@@ -43,7 +43,17 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | `chordboxes` | a [chord box](#chord-boxes) in place of each chord name | `musicchordboxes` |
 | `strums` | a row of [strums](#strums) over the staff | none |
 
-A score too long for a line is broken at its barlines, and goes on under it.
+A score too long for a line is broken at its barlines, and goes on under it. Its notes are first drawn together a little, by a
+sixth at most, where that keeps one bar more in the line.
+
+## The room of the notes
+
+A longer note has more room after it, though not in proportion: a half note has 1.4 times that of a quarter. Where a line is
+spread to its width, all distances grow alike. A note that needs more for its syllable, its chord name, a dot or an accidental takes it from the
+others, which stay as even as they can. A barline is as far from the note after it in every line, and a whole
+rest that is alone in its bar stands in the middle of it.
+
+[Under strums](#strums) the distances are in proportion to the time.
 
 ## The notes
 
@@ -89,6 +99,8 @@ Syllables are parted by spaces, and the notes take them in order. Rests take non
 |---|---|
 | `de -- cid -- ed` | syllables of one word, joined by hyphens |
 | `_` | the syllable before it is held over one note more |
+
+After the end of a word that is held goes a line, as far as its last note, and the notes stand far enough apart for it.
 
 ```texish
 \score[time=4/4, lyrics=I have de -- cid -- ed]{g4 a4 b4 c'4 | d'2 g2 ||}
@@ -164,8 +176,9 @@ Bars are parted by `|`. **When the notes have more bars, the strums begin again*
 \score[key=A, time=4/4, strums=b d d d | b d b d]{"A" c'4 e'4 c'2 | "E" b2 "A" a2 ||}
 ```
 
-A strum that comes while a note is held stands between that note and the next, as far along as the time goes. Where the
-strums need more room than the notes have, the notes move apart. After an upbeat the strums begin with the first whole bar;
+A strum that comes while a note is held stands between that note and the next, as far along as the time goes. The strums take
+part in the spacing: every beat of a line is as long as the others, over short notes, over held ones and across the barlines, so
+that the hand reads the time in the distances. A beat is longer only where its words need more room. After an upbeat the strums begin with the first whole bar;
 a first bar of strums that is as short as the upbeat stands over it.
 
 ## Settings
@@ -176,13 +189,13 @@ Set a number or a word with `\set`, a length in `em` or a style with `\newcomman
 | Name | What it is | Default |
 |---|---|---|
 | `musicgap` | from one line of the staff to the next; the whole score goes by it | `0.5em` |
-| `musicnote` | from a quarter note to the next note | 2.75 times `musicgap` |
-| `musicspacing` | how much more room a note of twice the length has; `1` for no more | `1.4` |
+| `musicnote` | from a quarter note to the next note, before a line is spread to its width; under strums up to 1.6 times as much, where they are close in time | 3.1 times `musicgap` |
+| `musicspacing` | how much more room a note of twice the length has; `1` for no more. Under strums it is always twice as much | `1.4` |
 | `musicleft` | from the left end to the first note, where only the clef is before it | 5 times `musicgap` |
 | `musicpad` | the least room above and below the staff; the clef, the signs, the notes and the words take more where they need it | 3.75 times `musicgap` |
 | `musiccolor` | the ink of the whole score, its words too | `drawingcolor` |
 | `musicfont` | the music font: `bravura`, or `petaluma`, which looks written by hand | `bravura` |
-| `musiclyricgap` | the least space between two syllables | `0.55em` |
+| `musiclyricgap` | the least space between two syllables; a hyphen between them has half of it on each side | `0.55em` |
 | `musiclyricdrop` | from the lowest line of the staff to the words | 3.25 times `musicgap` |
 | `musicchordgap` | the least space between two chord names | `0.65em` |
 | `musicchordsupscale` | the size of the 7 of G7, as a fraction of that of the name | `0.7` |
@@ -193,6 +206,9 @@ Set a number or a word with `\set`, a length in `em` or a style with `\newcomman
 | `musiclyricstyle` | style of the words | `drawingstyle` |
 | `musicchordstyle` | style of the chord names | `drawingstyle`, bold |
 | `musicchordsignstyle` | style of the flats and sharps in them | `musicfont`, 0.95em, bold |
+
+The lines are drawn in these thicknesses, in parts of `musicgap`: a line of the staff 0.1, a stem 0.13, a ledger line 0.18, a
+barline 0.19, a beam 0.5, a slur and a tie 0.08 at the ends and 0.185 in the middle, and the line after a word 0.1.
 
 Of the chord boxes. The rest of a box goes by [the settings of chords](https://github.com/texish/chords#settings), as
 `chordstrings` for another instrument.
@@ -216,7 +232,7 @@ Of the strums.
 | `musicbasssize` | the ring of a bass note, across | 2.4 times `musicgap` |
 | `musicbassrule` | the thickness of that ring | 0.16 times `musicgap` |
 | `musicbassstyle` | style of the number in it | `drawingstyle`, 0.8em, bold |
-| `musicstrumgap` | the least space between two strums | `0.6em` |
+| `musicstrumgap` | the least space between two strums; a beat with two of them has room for both, and the others of its line are as long | `0.6em` |
 | `musicstrumrise` | from the highest line of the staff to the foot of the strums, more over high notes | 1.75 times `musicgap` |
 | `musicstrumsep` | from the strums to the chord names or boxes over them | `0.55em` |
 
@@ -296,6 +312,15 @@ A bass note whose string is not known. Write `5b4`, or give the chord a shape:
 
 ```text
 \score: the bass note 'b4' needs its string, as in 5b4, or a chord with a \chordshape before it, whose lowest string it takes (line 1, column 1):
+```
+
+## Beside LilyPond
+
+`comparison/` has short pieces written twice, for texish and for LilyPond, and a script that sets both and puts the pages under one
+another, with one that measures them. It is how the engraving is tried; the package takes nothing from LilyPond.
+
+```sh
+comparison/compare.zsh out new=$(which texish)
 ```
 
 ## What it does not do

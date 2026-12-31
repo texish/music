@@ -384,8 +384,11 @@ measuresFollow()
   assertNear(labelsIn(small).map(_.y).max - top, 11.0, 0.001)
   assertNear(foot - labelsIn(small).map(_.y).min, 13.0, 0.001)
   val bare = musicIn(raw"\set musicgap {4}\score{g g}")
-  assertNear(heads(bare)(1).x - heads(bare)(0).x, 11.0, 0.001)
+  assertNear(heads(bare)(1).x - heads(bare)(0).x, 22.0, 0.001)
   assertNear(levelLines(bare).map(_.from.1).min, 15.0, 0.001)
+  // a quarter is 3.1 staff spaces from the next, where nothing says otherwise
+  val plain = heads(opsOf(firstPicture(using("music", raw"\set musicgap {8}\score{g g}"))))
+  assertNear(plain(1).x - plain(0).x, 24.8, 0.001)
   val set = musicIn(
     raw"\set musicnote {30}\set musicleft {50}\set musicpad {40}\set musicgap {4}\score{g g}"
   )
@@ -398,15 +401,53 @@ arcThickness()
   for notes in ["( c d e )", "c'2- c'2"]
     val arc = arcsOf(score(notes))(0)
     assertEq((arc.low.head, arc.low.last), (arc.high.head, arc.high.last))
-    assertNear(along(arc.high)(1000).1 - along(arc.low)(1000).1 + arcPen, 0.22 * 8.0, 0.001)
+    assertNear(along(arc.high)(1000).1 - along(arc.low)(1000).1 + arcPen, 0.185 * 8.0, 0.001)
+
+@test("the lines of the staff are the thinnest, a stem is thicker, and a ledger line and a barline are the thickest")
+thicknesses()
+  val drawn = score("c | g |")
+  widthOf(wanted: Segment) -> real =
+    var width = 0.0
+    var found = 0.0
+    for (op, next) in drawn.zip(drawn drop 1) do (op, next) match
+      (PictureOp.SetLineWidth(w), _) -> width = w
+      (
+        PictureOp.MoveTo(x0, y0),
+        PictureOp.LineTo(x1, y1),
+      ) if x0 == wanted.from.0 and y0 == wanted.from.1 and x1 == wanted.to.0 and y1 == wanted.to.1 -> found = width
+      _ -> ()
+    found
+  val staffLine = levelLines(drawn).find(_.from.1 == footLine).get
+  val ledger = levelLines(drawn).find(_.from.1 < footLine).get
+  val stem = uprightLines(drawn).find(_.from.1 < footLine - 4.0).get
+  assertNear(widthOf(staffLine), 0.1 * 8.0, 0.001)
+  assertNear(widthOf(stem), 0.13 * 8.0, 0.001)
+  assertNear(widthOf(ledger), 0.18 * 8.0, 0.001)
+  assertNear(widthOf(barlines(drawn)(0)), 0.19 * 8.0, 0.001)
+
+@test("a ledger line and the head of a short note keep clear of the barline after them")
+clearOfBarline()
+  val drawn = score("[ c16 c16 ] | c")
+  assert(barlines(drawn)(0).from.0 - heads(drawn)(1).x - 6.0 - 3.2 >= 0.8 * 8.0 - 0.001)
+
+@test("a whole rest that is alone in its bar is in the middle of it, and any other rest where its time is")
+restInBar()
+  middleOf(notes: string) -> (real, real) =
+    val drawn = score(notes)
+    val bars = barlines(drawn)
+    (stamped(drawn, restWhole)(0).x + 3.0, (bars(0).from.0 + bars(1).from.0) / 2.0)
+  val (rest, middle) = middleOf("g1 | r1 | g1 |")
+  assertNear(rest, middle, 0.4)
+  val (first, wide) = middleOf("g1 | r1 r1 | g1 |")
+  assert(first < wide - 10.0)
 
 @test("a barline goes to the outer edges of the lines of the staff")
 barlineEnds()
   val bars = uprightLines(score("g | g |.")).filter(line -> line.to.1 - line.from.1 > 32.0)
   assertEq(bars.length, 3)
   for bar in bars
-    assertNear(bar.from.1, footLine - 0.065 * 8.0, 0.001)
-    assertNear(bar.to.1, topLine + 0.065 * 8.0, 0.001)
+    assertNear(bar.from.1, footLine - 0.05 * 8.0, 0.001)
+    assertNear(bar.to.1, topLine + 0.05 * 8.0, 0.001)
 
 @test(
   "a ledger line goes 0.4 staff spaces past each side of its head, which is wider for a whole note"

@@ -68,6 +68,7 @@ def measure(path):
             print(f"  {x:6.2f}  {words}")
 
 
-for name in sys.argv[1:]:
-    print(f"== {name}")
-    measure(name)
+if __name__ == "__main__":
+    for name in sys.argv[1:]:
+        print(f"== {name}")
+        measure(name)

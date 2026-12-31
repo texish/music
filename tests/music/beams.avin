@@ -9,7 +9,9 @@ import texish.testing.{assertNear, attempted, labelsIn, opsOf, stampsIn, using}
 private val middleLine = 46.0
 private val space = 8.0
 private val headWidth = 6.0
-private val stemHalf = 0.48
+private val stemHalf = 0.52
+// How far the middle of a stem is within its side of the head.
+private val stemIn = 0.76
 private val stubLength = 0.95 * 6.0
 
 // Whether the beams of a score are over its notes, or under them.
@@ -60,7 +62,7 @@ stemsMeetBeam()
     assertEq(stemsOf(drawn).length, 3)
     for (stem, head) in stemsOf(drawn).zip(heads(drawn))
       assertNear(stem.to.1, heightAt(beam, stem.from.0), 0.001)
-      assertNear(stem.from.0 - head.x, if over then headWidth - stemHalf else stemHalf, 0.001)
+      assertNear(stem.from.0 - head.x, if over then headWidth - stemIn else stemIn, 0.001)
     assertNear(beam.from.0, stemsOf(drawn).head.from.0 - stemHalf, 0.001)
     assertNear(beam.to.0, stemsOf(drawn).last.from.0 + stemHalf, 0.001)
 

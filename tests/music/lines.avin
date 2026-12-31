@@ -41,9 +41,49 @@ tieAcrossLines()
 
 @test("a bar wider than a line has a line of its own, as wide as it is")
 wideBar()
-  val lines = linesOf("c d e f g a b c' d' e' f' g' | c d |.")
+  val lines = linesOf("c d e f g a b c' d' e' f' g' a' g' f' e' d' c' | c d |.")
   assertEq(lines.length, 2)
   assert(lines(0).width > 300.0)
+
+@test(
+  "the notes of a line are spread alike, and a barline is as far from the next note in every line"
+)
+spreadLines()
+  val natural = score("c d e f | c2 d2 |.")
+  val spread = musicIn(raw"\score[width=300]{c d e f | c2 d2 |.}")
+  val (near, far) = (heads(natural).map(_.x), heads(spread).map(_.x))
+  val times = (far(1) - far(0)) / (near(1) - near(0))
+  assert(times > 1.5)
+  for i in [1, 2, 4] do assertNear(far(i + 1) - far(i), times * (near(i + 1) - near(i)), 0.001)
+  for (drawn, places) in [(natural, near), (spread, far)] do
+    assertNear(places(4) - barlines(drawn)(0).from.0, 1.195 * 8.0, 0.001)
+
+@test("a note that needs more room than its length gives it takes it from the others of its line")
+sharedRoom()
+  notes(width: string) -> Vector[real] =
+    steps(heads(musicIn(s"\\score[lyrics=a Wonderfully marvellously a b c$width]{c d e f g a |}"))
+      .map(_.x))
+  val (natural, spread) = (notes(""), notes(", width=330"))
+  // the two long words have what they need, and no more until the other notes have come as far apart
+  assertNear(spread(1), natural(1), 0.001)
+  assert(spread(3) > natural(3) + 1.0)
+  assertNear(spread(3), spread(4), 0.001)
+  val wide = notes(", width=800")
+  for room in wide do assertNear(room, wide(0), 0.001)
+
+@test(
+  "the notes of a line are drawn together by a sixth at most, where that keeps a bar more in it"
+)
+drawnTogether()
+  val natural = scoreBoxes(raw"\score{c d e f | c d e f |.}")(0).width
+  val close = linesOf("c d e f | c d e f |.", width = 215)
+  assert(natural > 215.0)
+  assertEq(close.length, 1)
+  assertNear(close(0).width, 215.0, 0.001)
+  val rooms = steps(heads(opsOf(close(0))).map(_.x))
+  assertNear(rooms(0), rooms(5), 0.001)
+  assert(0.85 * noteAdvance <= rooms(0) < noteAdvance)
+  assertEq(linesOf("c d e f | c d e f |.", width = 180).length, 2)
 
 @test("a score that is no longer than a line is as wide as it is")
 shortScore()

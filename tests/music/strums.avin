@@ -81,14 +81,15 @@ boxesApart()
   val close = overStaff(boxed("\"A\" c8 \"E\" d8"))
   assertNear(close(1).x - close(0).x - close(0).box.width, boxGap, 0.001)
 
-@test(
-  "a box ends before the barline after it, where a line may end, and within a score without one"
-)
+@test("a box ends before the barline that ends its line, and within a score without one")
 boxBeforeBarline()
-  val drawn = boxed("c \"A\" d8 | e")
+  val drawn = boxed("c \"A\" d8 |")
   val box = overStaff(drawn)(0)
   val bar = uprightLines(drawn).filter(s -> s.from.1 < footLine and s.to.1 > topLine)(0)
   assert(box.x + box.box.width <= bar.from.0 + 1.0)
+  // within a line it may go on over the barline
+  val within = boxed("c \"A\" d8 | e")
+  assert(overStaff(within)(0).x + box.box.width > barlines(within)(0).from.0)
   val whole = scoreBoxes(s"$shapes\\score[chordboxes]{c \"A\" d8}")(0)
   val last = overStaff(opsOf(whole))(0)
   assert(last.x + last.box.width <= whole.width + 0.001)
@@ -249,12 +250,31 @@ strumRoom()
   val at = arrows(drawn).map(_.x)
   for (a, b) in at.zip(at drop 1) do assert(b - a >= arrowWidth + strumGap - 0.001)
   assertNear(at(1) - at(0), arrowWidth + strumGap, 0.001)
-  val wide = strummed("d2 d2", "g2 a2")
-  assertEq(heads(wide), heads(score("g2 a2")))
+  assertNear(heads(strummed("d2 d2", "g2 a2"))(1).x - 40.0, 2.0 * 22.0, 0.001)
   // the last one is before the barline
   val shut = strummed("d8 u8 d8 u8", "g2 |")
   val bar = uprightLines(shut).filter(s -> s.from.1 < footLine and s.to.1 > topLine)(0)
   assert(arrows(shut).last.x + arrowWidth / 2.0 <= bar.from.0 + 0.001)
+
+@test("strums stand as evenly as their time, over short notes and over held ones, and across the barlines")
+evenStrums()
+  val times = [0.0, 1.0, 1.5, 2.0]
+  for options in ["[time=3/4]", "[time=3/4, width=500]"]
+    val drawn = strummed("d4 d8 u8 d4", "g4 a4 b4 | g2. | g2 b4 | a2. ||", options)
+    val at = arrows(drawn).map(_.x)
+    assertEq(at.length, 16)
+    val beat = at(1) - at(0)
+    // two eighths need twice as much as one strum needs, and a quarter has as much
+    assert(beat >= 2.0 * (arrowWidth + strumGap) - 0.001)
+    for (x, k) in at.zipWithIndex do
+      assertNear(x - at(0), beat * (3.0 * real(k / 4) + times(k % 4)), 0.001)
+
+@test("strums that are close in time make a quarter longer, though not past 1.6 times musicnote")
+longestQuarter()
+  val at = arrows(strummed("d16 u16 d16 u16 d4", "g2")).map(_.x)
+  assertNear(at(1) - at(0), arrowWidth + strumGap, 0.001)
+  val quarters = arrows(strummed("d8 u8 d8 u8 d4 d16 u16 d8", "g1")).map(_.x)
+  assertNear(quarters(5) - quarters(4), 1.6 * noteAdvance, 0.001)
 
 @test("strums begin with the first whole bar, unless their own first bar is as short as the upbeat")
 strumsAfterUpbeat()

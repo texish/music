@@ -2,9 +2,9 @@ module music
 
 // What the tests of the `music` package look at: the glyphs, the rules and the text of a score.
 //
-// The scores here have the setting musicgap at 8: the lines of the staff are 8 apart, the lowest at 30 and the highest at
-// 62, so that a step of the scale is 4. A quarter note without words or chords is 22 from the next. Every glyph is 6 wide, 8 above its
-// point and 2 below it.
+// The scores here have the settings musicgap at 8 and musicnote at 22: the lines of the staff are 8 apart, the lowest at 30
+// and the highest at 62, so that a step of the scale is 4, and a quarter note without words or chords is 22 from the next.
+// Every glyph is 6 wide, 8 above its point and 2 below it.
 import texish.engine.FontChoice
 import texish.font.Typefaces
 import texish.lang.{Outcome, TexishError}
@@ -45,7 +45,7 @@ val footLine = 30.0
 val topLine = 62.0
 val noteAdvance = 22.0
 
-val eightWide = raw"\set musicgap {8}"
+val eightWide = raw"\set musicgap {8}\set musicnote {22}"
 
 // The width of the rules that are hairpins and stems, and how thick a beam is.
 val hairpinWidth = 0.96
@@ -79,6 +79,15 @@ private segmentsWhere(ops: Vector[PictureOp], isWidth: real -> bool) -> Vector[S
       found.addOne(Segment((x0, y0), (x1, y1)))
     _ -> ()
   found.result()
+
+// The barlines of a score, which are as high as the staff.
+barlines(ops: Vector[PictureOp]) -> Vector[Segment] =
+  uprightLines(ops)
+    .filter(s -> s.from.1 < footLine and s.to.1 > topLine and s.to.1 - s.from.1 < 33.0)
+
+// The distances between numbers that follow one another.
+steps(places: Vector[real]) -> Vector[real] =
+  places.zip(places drop 1).map((a, b) -> b - a)
 
 // The straight lines of a score.
 segments(ops: Vector[PictureOp]) -> Vector[Segment] = segmentsWhere(ops, _ -> true)
@@ -118,7 +127,7 @@ impl Arc
   )
 
 // The width of the pen that a slur or a tie is drawn around with.
-val arcPen = 0.8
+val arcPen = 0.64
 
 // Points along the curve with these ends and control points.
 along(curve: Vector[Point]) -> Vector[Point] = (0..2000).toVector.map(i ->
