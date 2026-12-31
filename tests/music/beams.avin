@@ -395,7 +395,7 @@ defaultTime()
   assertEq(heads(plain), heads(given))
   assertEq(stamped(musicIn(raw"\score[time=4/4]{c d e f | g1 ||}"), commonTime), [])
   val found =
-    using("music", raw"\score{c d e | f g a b | g1 ||}\score{c | d e f g | a b c' ||}").warnings
+    using("music", raw"\score{c d e | f g a b | g1 ||}\par\score{c | d e f g | a b c' ||}").warnings
   assertEq(found, [])
   val short = using("music", raw"\score{c d e f | f g a | g1 ||}").warnings
   assertEq(short.length, 1)

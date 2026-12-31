@@ -270,7 +270,7 @@ strumRoom()
 @test("strums stand as evenly as their time, over short notes and over held ones, and across the barlines")
 evenStrums()
   val times = [0.0, 1.0, 1.5, 2.0]
-  for options in ["[time=3/4]", "[time=3/4, width=500]"]
+  for options in ["[time=3/4, width=440]", "[time=3/4, width=500]"]
     val drawn = strummed("d4 d8 u8 d4", "g4 a4 b4 | g2. | g2 b4 | a2. ||", options)
     val at = arrows(drawn).map(_.x)
     assertEq(at.length, 16)
