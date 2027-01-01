@@ -221,7 +221,7 @@
 // The tab staff, and the capo.
 \set musictuning {e, a, d g b e'}                     // the open strings, from the thickest to the thinnest, as they are written on the staff
 \newcommand{\musictabgap}{\the{1.5 * musicgap}}       // from one line of the tab to the next
-\newcommand{\musictabdrop}{\the{2.5 * musicgap}}      // the least space between the staff, or the words under it, and the tab
+\newcommand{\musictabdrop}{\the{2.5 * musicgap}}      // from the lowest ink of the staff, or of the words under it, to the first line of the tab
 \newcommand{\musiccaponame}{Capo}                    // the word before the number of the fret
 
 // How the words are set, in the typeface around the score. Define a style again to replace it, or add to it, as with
@@ -487,8 +487,9 @@
   \if {msDynOn = 1} \set lyDrop = {max(lyDrop, (1.4 - dyLane) * g + 0.8 * msLyrSize)} \fi
   \set lyRoom {0}
   \if {msLyr = 1} \set lyRoom = {lyDrop + max(0.6 * msLyrSize, msLyrDeep)} \fi
-  // The tab is under all of these: its first line is tbDrop below the staff and its last tbTall below that, and it has as much
-  // room under it as a staff has.
+  // The tab is under all of these: its first line is tbDrop below the staff, which is musictabdrop below the lowest ink of the
+  // staff, of its notes, of the dynamics and of the words. Its last is tbTall below that, and it has as much room under it as a
+  // staff has. The signs of the staff are not over numbers, and only have to be clear of the sign TAB.
   \set tbDrop {0}
   \set tbTall = {(size(msOpen) - 1) * musictabgap}
   \set tbRoom {0}
@@ -497,8 +498,8 @@
     \set tsCode = {\if {size(msOpen) <= 4}\cpTabFour\else\cpTabSix\fi}
     \set tsSize = {fs * musictabgap / (1.5 * g)}
     \set tsHigh = {\glyphheight{\musicfont}{\tsSize}{\tsCode} + \glyphdepth{\musicfont}{\tsSize}{\tsCode}}
-    \set tbDrop = {max(musictabdrop, (0.5 - msHeadLow) * g + max(0, tsHigh - tbTall) / 2, (0.5 - msLow) * g + msFretHigh / 2)}
-    \if {msDynOn = 1} \set tbDrop = {max(tbDrop, (1.4 - dyLane) * g + msFretHigh / 2)} \fi
+    \set tbDrop = {max(musictabdrop - msLow * g, (0.5 - msHeadLow) * g + max(0, tsHigh - tbTall) / 2)}
+    \if {msDynOn = 1} \set tbDrop = {max(tbDrop, (0.9 - dyLane) * g + musictabdrop)} \fi
     \if {msLyr = 1} \set tbDrop = {max(tbDrop, lyDrop + msLyrDeep + musictabdrop)} \fi
     \set tbRoom = {tbDrop + tbTall + musicpad}
   \fi

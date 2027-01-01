@@ -120,7 +120,7 @@ and dots and with room for them, at the start of a score, within it, in the midd
 |---|---|---|
 | `musictuning` | the open strings | `e, a, d g b e'` |
 | `musictabgap` | from one line of the tab to the next | 1.5 times `musicgap` |
-| `musictabdrop` | the least space between the staff, or the words under it, and the tab | 2.5 times `musicgap` |
+| `musictabdrop` | from the lowest ink of the staff, with its notes, or of the words under it, to the first line of the tab | 2.5 times `musicgap` |
 | `musictabstyle` | style of the frets | `drawingstyle`, `\sffamily`, 1.9 times `musicgap` |
 | `musicpickingstyle` | style of the letters | `musiclyricstyle`, `\itshape`, 0.8em |
 | `musiccapostyle` | style of "Capo 3" | `musiclyricstyle` |
