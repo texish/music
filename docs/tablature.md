@@ -1,7 +1,7 @@
 # Tablature, pinches and more voices
 
-The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) five are built: repeat signs, the tab staff, tab alone, the second voice, and the letters of the picking hand. The words
-"today" and "now" mean version 1.3.1, which has one voice on one staff.
+The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) five are built: repeat signs, the tab staff, tab alone, the second voice, and the letters of the picking hand. They are version 1.4.0;
+pinches with `&` and `inner` come after it. The words "today" and "now" mean version 1.3.1, which has one voice on one staff.
 
 ## In short
 
