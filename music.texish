@@ -36,7 +36,7 @@
 //   - > ! = * ;  an articulation, drawn on the side away from the stem — accent, staccato, tenuto, marcato,
 //              fermata (several may follow, and they stack outward)
 //   - -        a tie: this note is joined by a curve to the next, which should be the same pitch (so c-c)
-// `r` is a rest and `|` a barline. `[` and `]` bracket a run of notes joined by one beam instead of flags,
+// `r` is a rest and `|` a barline; `||` is a double one, `|.` ends a piece, and `|:` and `:|` begin and end a repeat. `[` and `]` bracket a run of notes joined by one beam instead of flags,
 // eighths or shorter, and `( )` bracket a run under one slur, which may begin and end within a beam. Expression
 // marks set below the staff are their own tokens: a token beginning `!` is a dynamic built from the marks that
 // follow (`!p`, `!mf`, `!ff`, `!sfz`); `<` opens a crescendo hairpin and `>` a diminuendo, each closed by `=`,
@@ -422,6 +422,7 @@
   \musicReadTime
   \musicReadKey
   \musicReadTuning
+  \musicSignPlan
   \musicSpacePlan
   \if {msTab} \musicFrets \fi
   // The strums, each at its place in time, are spaced as the notes are.
@@ -556,33 +557,40 @@
 // and signatures, with the notes drawn together a little where that takes in one bar more (msLeast). The systems' first and last tokens
 // (by position in the token list) go into msSysStart and msSysEnd. A bar too wide for a line on its own still gets a line of
 // its own, overflowing it, rather than being split. Then every system has its notes placed (musicSystemPlace).
+//
+// A line that ends where a repeat begins leaves the sign for that to the next line, which begins with it (musicSignPlan): the
+// barline is then a column of both, the last of the one and the first of the other.
 \newcommand{\musicBreak}{
   \global\set msSysStart {\seq{}}
   \global\set msSysEnd {\seq{}}
   \global\set msTokX {\msTokMin}
   \global\set coX {\seq{}}
+  \global\set msSysLead {\seq{}}
+  \global\set msSysStop {\seq{}}
   \set start {1}
+  \set first {1}
   \set lead {\msFirstX}
   \set last {0}
   \set j {1}
   \while {j <= coN}{
     // A line may end at a barline, and at the end.
-    \if {j = coN or msDurOf[min(coTok[j], size(msList))] = 0}
+    \if {musicMayEnd(j)}
       // A score of one line has a hair of room at its end.
       \set hair = {\if {j = coN and start = 1 and not msFill}\the{0.25 * g}\else 0\fi}
-      \if {lead + coNarrow[j] - coNarrow[start] + musicReach(j) + hair <= msAvail + 0.000001 or last = 0}
+      \if {lead + coNarrow[j] - coNarrow[first] + musicEndRoom(j) + hair <= msAvail + 0.000001 or last = 0}
         \set last {\j}
         \set j = {j + 1}
       \else
         \musicBreakAt{start}{last}
         \set start = {last + 1}
-        \set lead {\msLeadN}
+        \set first = {musicFirstColumn(start)}
+        \set lead = {musicLeadOf(start)}
         \set last {0}
         \set j {\start}
       \fi
     \else \set j = {j + 1} \fi}
   \musicBreakAt{start}{coN}
-  \if {size(msSysStart) > 1}\if {coFull[coN] - coFull[start] < 0.5 * (msAvail - msLeadN)} \musicBreakShare \fi\fi
+  \if {size(msSysStart) > 1}\if {coFull[coN] - coFull[first] < 0.5 * (msAvail - msLeadN)} \musicBreakShare \fi\fi
   \global\set msSysEnd = {put(msSysEnd, size(msSysEnd), size(msList))}
   \set k {0}
   \set from {0}
@@ -597,19 +605,19 @@
   \set n = {size(msSysStart)}
   \set ends {\seq{0}}
   \for\j{\range{1}{\coN}}{
-    \if {j = coN or msDurOf[min(coTok[j], size(msList))] = 0} \set ends = {append(ends, j)} \fi}
+    \if {musicMayEnd(j)} \set ends = {append(ends, j)} \fi}
   \set cost {\map{0 0}}
   \set froms {\seq{}}
   \for\k{\range{1}{\n}}{
     \set next {\map{}}
     \set from {\map{}}
-    \set lead = {\if {k = 1}\msFirstX\else\msLeadN\fi}
     \for\b{\ends}{
       \for\a{\ends}{
         \if {a < b and a in cost}
-          \set room = {msAvail - lead - musicReach(b)}
-          \if {coNarrow[b] - coNarrow[a + 1] <= room + 0.000001}
-            \set sum = {cost[a] + (1 - (coFull[b] - coFull[a + 1]) / room) ^ 2}
+          \set first = {musicFirstColumn(a + 1)}
+          \set room = {msAvail - musicLeadOf(a + 1) - musicEndRoom(b)}
+          \if {coNarrow[b] - coNarrow[first] <= room + 0.000001}
+            \set sum = {cost[a] + (1 - (coFull[b] - coFull[first]) / room) ^ 2}
             \set better {true}
             \if {b in next} \set better = {sum < next[b]} \fi
             \if {better}
@@ -642,8 +650,31 @@
 // How far the rules of the barline that is the column j go, 0 for what is none.
 \newcommand{\musicReach}[j: value]{\if {coTok[j] > size(msList)}0\else\the{msTokReach[coTok[j]]}\fi}
 
+// The same where it ends a line, in which a repeat that begins there is not printed.
+\newcommand{\musicEndReach}[j: value]{\if {j = coN}\the{musicReach(j)}\else\the{musicBarReach[msSignEnd[coTok[j]]] * g}\fi}
+
+// The room for that past the place of the column j. Under strums the beat before a barline gives up what the barline takes, so
+// the column of one that ends a line is farther right by what it has less there (musicPlace).
+\newcommand{\musicEndRoom}[j: value]{\if {skN > 0}\the{musicReach(j)}\else\the{musicEndReach(j)}\fi}
+
+// Whether a line may end at the column j: at a barline, but not at a repeat that begins the score, and at the end.
+\newcommand{\musicMayEnd}[j: value]{
+  \set meAt = {min(coTok[j], size(msList))}
+  \the{j = coN or msDurOf[meAt] = 0 and (j > 1 or msSignOpen[meAt] = "none")}}
+
+// The first column of a system whose own begin with the column a: the one before, where a repeat begins there.
+\newcommand{\musicFirstColumn}[a: value]{\if {a = 1}1\else\the{\if {msSignOpen[coTok[a - 1]] = "none"}\a\else\the{a - 1}\fi}\fi}
+
+// Where that column stands, from the left edge. The sign for the end of one repeat and the beginning of the next
+// begins with the dots of the first, which are not printed here, and so much farther left is its column.
+\newcommand{\musicLeadOf}[a: value]{
+  \set loFirst = {musicFirstColumn(a)}
+  \if {a = 1}\msFirstX\else\if {loFirst = a}\msLeadN\else\the{msLeadN - musicReach(loFirst) + musicBarReach[msSignOpen[coTok[loFirst]]] * g}\fi\fi}
+
 // Places the notes of the system k: into msTokX goes where each token of it stands, and into coX the columns, counted on from
-// the system before, so that what comes later in the score is always further right; and into msTokEnd the end of its last.
+// the system before, so that what comes later in the score is always further right; into msSysLead how far from the left edge its
+// first token is; and into msSysStop where its staff ends, counted as its tokens are: with the rules of the closing barline, or
+// without one where the last note ends.
 //
 // A system is justified, its notes spread or drawn together so that the staff runs the full width, except the last when it is under
 // three-quarters full, whose notes are spread as those of the system before are, so that it ends where it may. A score of one system keeps its natural width,
@@ -653,23 +684,26 @@
   \set e = {msSysEnd[k]}
   \set a = {msColOf[s]}
   \set b = {\if {k = size(msSysStart)}\coN\else\the{msColOf[e]}\fi}
-  \set lead = {\if {k = 1}\msFirstX\else\msLeadN\fi}
-  \set tail = {musicReach(b)}
+  \set first = {musicFirstColumn(a)}
+  \set lead = {musicLeadOf(a)}
+  \set tail = {musicEndReach(b)}
   \set room = {msAvail - lead - tail}
   \set several = {size(msSysStart) > 1}
   \if {not several and not msFill} \set room = {room - 0.25 * g} \fi
-  \musicPlace{1}{a}{b}
+  \musicPlace{1}{first}{b}
   \if {plEnd > room or (several or msFill) and (k < size(msSysStart) or not several or (plEnd + tail) / (room + tail) >= 0.75)}
-    \musicFill{room}{a}{b}
+    \musicFill{room}{first}{b}
     \keep\set wide {\plSpread}
   \fi
   \if {k > 1 and k = size(msSysStart) and wide > 1 and plEnd < room - 0.000001}
-    \musicPlace{wide}{a}{b}
-    \if {plEnd > room} \musicFill{room}{a}{b} \fi
+    \musicPlace{wide}{first}{b}
+    \if {plEnd > room} \musicFill{room}{first}{b} \fi
   \fi
-  \for\x{\plX}{\global\set coX = {append(coX, from + x)}}
+  // The sign of a repeat that begins the system has its place already, in the system before.
+  \global\set msSysLead = {append(msSysLead, lead + plX[a - first + 1])}
+  \for\j{\range{\the{a - first + 1}}{\size{\plX}}}{\global\set coX = {append(coX, from + plX[j])}}
   \for\i{\range{\s}{\e}}{\global\set msTokX = {put(msTokX, i, coX[min(msColOf[i], b)])}}
-  \global\set msTokEnd = {from + plEnd}
+  \global\set msSysStop = {append(msSysStop, from + plEnd + tail)}
   \keep\set from = {from + plEnd + g}}
 
 // Draw system k and then the ones after it. One that is wider than the line is warned of. Marks still open at a system's
@@ -677,10 +711,9 @@
 \newcommand{\musicSystem}[k: value]{
   \set syS = {msSysStart[k]}
   \set syE = {msSysEnd[k]}
-  \set syLead {\msLeadN}
-  \if {k = 1} \set syLead {\msFirstX} \fi
-  // The staff goes as far as the rules of the closing barline, or without one to where the last note ends.
-  \set msStaffEnd = {syLead - msTokX[syS] + (\if {msTokReach[syE] > 0}\the{msTokX[syE] + msTokReach[syE]}\else\msTokEnd\fi)}
+  \set syCut = {k < msSysN}
+  \set syLead = {msSysLead[k]}
+  \set msStaffEnd = {syLead - msTokX[syS] + msSysStop[k]}
   // A score of one line keeps a hair of room past its furthest ink; one that is to fill a width is exactly as wide as its
   // staff.
   \set syW {\msStaffEnd}
@@ -707,6 +740,16 @@
     \musicClef
     \musicKeySig
     \if {k = 1} \musicTimeSig \fi
+    // What goes on from the line before begins a little ahead of the first note, or where the sign of a repeat there ends.
+    \set syFrom = {lead - 1.2 * g}
+    \if {k > 1}
+      \set sign = {msSignOpen[msSysEnd[k - 1]]}
+      \if {sign != "none"}
+        \set msX {\msLeadN}
+        \musicBarSign{\sign}
+        \set syFrom = {msX + musicBarReach[sign] * g}
+      \fi
+    \fi
     \set msX {\lead}
     \global\set msTokI = {syS - 1}
     \musicSystemOpen{lead}
@@ -754,10 +797,10 @@
   \global\set msLyrHeld {\scHeld}}
 
 // At the start of a system after the first, take up what the last one left open: a slur, a tie or a hairpin continues
-// from just before the first note.
+// from just before the first note, a slur and a tie from syFrom.
 \newcommand{\musicSystemOpen}[lead: value]{
-  \global\set msSlurFrom = {lead - 1.2 * g}
-  \global\set msTieXop = {lead - 1.2 * g}
+  \global\set msSlurFrom {\syFrom}
+  \global\set msTieXop {\syFrom}
   \global\set msHairXst = {lead - 0.5 * g}
   \global\set msLyrPrevR = {lead - 1.2 * g}
   \global\set msLyrTo {\msLyrPrevR}}
@@ -774,7 +817,7 @@
 // beam, planned by musicStemPlan and drawn at the `]`, instead of carrying flags); `(` and `)` open and close a
 // slur. A token beginning `!` is a dynamic; `<` and `>` open a crescendo and a diminuendo hairpin and `=` closes
 // it. Several barline kinds are written as their own tokens: `|` plain, `||` double, `|.` final, `|:` and `:|` the
-// start and end of a repeat.
+// start and end of a repeat. What is printed for them, musicSignPlan has found.
 \newcommand{\musicWalk}[items]{
   \if {given(items)}
     \set tok {\head{\items}}
@@ -810,23 +853,15 @@
     \else \if {head(tok) = '"'}
       \musicChordName{\tok}
       \global\set msChordPend {\msChordStr}
-    \else \if {tok = "|"}
-      \musicBarThin{msX}
-    \else \if {tok = "||"}
-      \musicBarDouble
-    \else \if {tok = "|."}
-      \musicBarFinal
-    \else \if {tok = "|:"}
-      \musicBarRepeatStart
-    \else \if {tok = ":|"}
-      \musicBarRepeatEnd
+    \else \if {tok in musicBarlines}
+      \musicBarSign{\if {syCut and msTokI = syE}\the{msSignEnd[msTokI]}\else\the{msSignOf[msTokI]}\fi}
     \else
       \musicNote{\tok}
       // A sung note takes its syllable (a rest takes none, and ends one that is held), and a note or rest the chord
       // name waiting for it.
       \if {msLyr = 1}\if {msLetter = "r"}\musicLyricExtend\else\musicLyricNote \fi\fi
       \if {msChordPend != "-"}\musicChordDraw \fi
-    \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi
+    \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi
     \musicWalk{\tail{\items}}
   \fi}
 
@@ -1131,6 +1166,7 @@
   \global\set brN {0}
   \global\set brUp {0}
   \global\set brNotes {0}
+  \global\set brCut {0}
   // The note or the barline before, and how far its ink goes; the note with the last syllable, with the last name or box and
   // with the last dynamic, 0 where there is none, and how far from the head of it the next may begin. spDynW is the width of the dynamic
   // that waits for its note.
@@ -1300,10 +1336,21 @@
 // A barline, or the end of the score, after what brHas has counted. `strict` is 1 where the bar has to be whole: at a
 // plain or a final barline. A bar may go on over a double barline or a repeat, and the end of the notes alone ends none.
 // The first bar may be an upbeat, and a last bar as much shorter goes with it; bars are numbered from the first whole one.
+//
+// A repeat may also end a bar that is short. What is before it, of the length brCut, was the upbeat of the score, or a last bar
+// that goes with the upbeat, if the notes after it make a whole bar by themselves.
 \newcommand{\musicBarEnd}[strict]{
   \if {brNotes > 0 and msBarLen > 0} \musicBarCheck{strict} \fi}
 
 \newcommand{\musicBarCheck}[strict: value]{
+  \if {brCut > 0 and abs(brHas - brCut - msBarLen) < 0.0001}
+    \set bcFirst = {brN + brUp = 0}
+    \if {bcFirst or abs(brCut + brUp - msBarLen) < 0.0001}
+      \if {bcFirst} \global\set brUp {\brCut} \else \global\set brN = {brN + 1} \fi
+      \global\set msBarEnds = {append(msBarEnds, brCutTok)}
+      \global\set brHas {\msBarLen}
+    \fi
+  \fi
   \set bcShort = {msBarLen - brHas}
   \if {brRest = 1} \set bcShort {0} \fi
   \set bcDone {1}
@@ -1324,7 +1371,14 @@
     \global\set msBarEnds = {append(msBarEnds, size(msTokReach) + 1)}
     \global\set brHas {0}
     \global\set brNotes {0}
+    \global\set brCut {0}
   \fi}
+
+// The sign of a repeat, in the count of a bar that may go on after it.
+\newcommand{\musicBarRepeat}{
+  \musicBarEnd{0}
+  \global\set brCut {\brHas}
+  \global\set brCutTok {\spI}}
 
 // The length of the bar as a fraction, in the unit of the time or, where that does not count it, in the next that does.
 \newcommand{\musicFraction}{
@@ -1348,17 +1402,19 @@
   \if {tok not in \seq{[ ] ( ) < > = | || |. |: :|} and head(tok) != "!"}\musicParse{\tok} \fi
   \if {tok = "["} \global\set spBeam {1} \fi
   \if {tok = "]"} \global\set spBeam {0} \fi
-  \if {tok = "|"} \musicBarEnd{1} \musicSpaceBar{0.095} \fi
-  \if {tok = "||"} \musicBarEnd{0} \musicSpaceBar{0.545} \fi
-  \if {tok = "|."} \musicBarEnd{2} \musicSpaceBar{0.8} \fi
-  \if {tok = "|:"} \musicBarEnd{0} \musicSpaceBar{1.17} \fi
-  \if {tok = ":|"} \musicBarEnd{0} \musicSpaceBar{1.2} \fi
+  \if {tok = "|"} \musicBarEnd{1} \fi
+  \if {tok = "||"} \musicBarEnd{0} \fi
+  \if {tok = "|."} \musicBarEnd{2} \fi
+  \if {tok in \seq{|: :|}} \musicBarRepeat \fi
+  \if {msSignOf[spI] != "none"} \musicSpaceBar{musicBarReach[msSignOf[spI]]}{musicBarReach[msSignEnd[spI]]} \fi
   // An accidental holds as far as the end of its bar.
   \if {tok in musicBarlines and (msBarLen = 0 or brNotes = 0)} \global\set ptSigns {\map{}} \fi}
 
 // A barline in the plan, whose rules and dots reach as far right of its x as `reach`, in staff spaces: where the staff ends
-// if it closes the score. The note after it is a space from there, in every line, however far the notes are spread.
-\newcommand{\musicSpaceBar}[reach: value]{
+// if it closes the score, or as far as `end` where it ends another line. The note after it is a space from there, in every line,
+// however far the notes are spread.
+\newcommand{\musicSpaceBar}[reach: value, end: value]{
+  \set sbEnd = {end * g}
   \global\set spReach = {reach * g}
   \global\set spMin = {spReach + g}
   // The note before it keeps clear of it, with its ledger line.
@@ -1366,9 +1422,9 @@
     \musicNeed{spPrev}{max(spPrevNeed, spPrevInk + 0.8 * g)}{0}
   \fi\fi
   // Where a line ends here, a syllable, the letters of a dynamic and a chord box end before it does.
-  \if {spWordTok > 0} \musicNeed{spWordTok}{spSylEnd - spReach}{1} \fi
-  \if {spDynTok > 0} \musicNeed{spDynTok}{spDynEnd - spReach}{1} \fi
-  \if {msBoxes and spNameTok > 0} \musicNeed{spNameTok}{spNameEnd - musicchordboxgap - spReach}{1} \fi
+  \if {spWordTok > 0} \musicNeed{spWordTok}{spSylEnd - sbEnd}{1} \fi
+  \if {spDynTok > 0} \musicNeed{spDynTok}{spDynEnd - sbEnd}{1} \fi
+  \if {msBoxes and spNameTok > 0} \musicNeed{spNameTok}{spNameEnd - musicchordboxgap - sbEnd}{1} \fi
   \global\set spPrev {\spI}
   \global\set spPrevInk {\spReach}}
 
@@ -1498,6 +1554,7 @@
 // Where a note after a barline has to go farther, as for its syllable, the barline goes with it.
 // Where a column has to go farther for one that is not next to it, as for a wide name or box, those between go along, so
 // that the notes and the strums there stay as even as they were; not where a barline is among them.
+// Where b is a barline that ends a line, and has less there than in a line (musicEndReach), the beat before it gives up no more.
 // plSlope is how much farther b would go for each 1 more of spread: the distances that give way, on the way to b.
 \newcommand{\musicPlace}[spread: value, a: value, b: value]{
   \set at {0}
@@ -1507,6 +1564,7 @@
   \if {b > a}
     \for\j{\range{\the{a + 1}}{\b}}{
       \set free = {coIdeal[j - 1] * spread - coLess[j - 1]}
+      \if {j = b} \set free = {free + musicEndRoom(b) - musicEndReach(b)} \fi
       \if {free > coMin[j - 1]}
         \set at = {at + free}
         \set slope = {slope + coIdeal[j - 1]}
@@ -1579,8 +1637,6 @@
   \musicStrumRead
   \musicStrumBars
   \musicStrumPlace}
-
-\set musicBarlines {\seq{| || |. |: :|}}
 
 \newcommand{\musicStrumRead}{
   \global\set msStrumKind {\seq{}}
@@ -1655,7 +1711,7 @@
       \set notes = {append(notes, i)}
       \set long = {long + musicNoteLength(i)}
     \fi
-    \if {msTokReach[i] > 0 and size(notes) > 0 and (msBarLen = 0 or i in msBarEnds)}
+    \if {size(notes) > 0 and (i in msBarEnds or msBarLen = 0 and msTokReach[i] > 0)}
       \musicStrumBarShut{\i}
       \set notes {\seq{}}
       \set long {0}
@@ -2749,8 +2805,87 @@
     \circle{(x, bdMiddle + bdOff) {0.22 * g}}
   \fi}
 
+// The barlines as they are written, and how far the rules and the dots of each go to the right of its place, in staff spaces.
+// `:|:` is what is printed for the end of one repeat and the beginning of the next.
+\set musicBarlines {\seq{| || |. |: :|}}
+\set musicBarReach {\map{| 0.095 || 0.545 |. 0.8 |: 1.17 :| 1.2 :|: 2.12}}
+
+// What is printed for the barlines. Those with no note between them that have a repeat among them are one sign: a plain, a double or
+// a final barline disappears into that of the repeat, and the end of a repeat and the beginning of the next share a thick rule. The
+// first of them stands for all. For each token msSignOf has what is printed in a line, or none; msSignEnd what is printed where
+// a line ends there, which is not the beginning of a repeat but the barline written before it, or else a plain one; and
+// msSignOpen what the next line then begins with, or none.
+\newcommand{\musicSignPlan}{
+  \global\set msSignOf {\seq{}}
+  \global\set msSignEnd {\seq{}}
+  \global\set msSignOpen {\seq{}}
+  \set group {\seq{}}
+  \for\i{\range{1}{\size{\msList}}}{
+    \global\set msSignOf = {append(msSignOf, "none")}
+    \global\set msSignEnd = {append(msSignEnd, "none")}
+    \global\set msSignOpen = {append(msSignOpen, "none")}
+    \if {msList[i] in musicBarlines} \set group = {append(group, i)}
+    \else
+      \musicTokKind{\the{msList[i]}}
+      \if {msKind = "note"}
+        \musicSignGroup
+        \set group {\seq{}}
+      \fi
+    \fi}
+  \musicSignGroup}
+
+// The barlines in `group`, which have no note between them. A repeat that ends after another sign of a repeat, and one that
+// begins after another has begun, is a sign of its own.
+\newcommand{\musicSignGroup}{
+  \set repeats {false}
+  \for\i{\group}{\if {msList[i] in \seq{|: :|}} \set repeats {true} \fi}
+  \set at {0}
+  \for\i{\group}{
+    \set tok = {msList[i]}
+    \if {not repeats}
+      \musicSign{i}{\tok}{\tok}{none}
+    \else
+      \if {at > 0}\if {tok = ":|" and (shuts or opens) or tok = "|:" and opens}
+        \musicSignRepeat
+        \set at {0}
+      \fi\fi
+      \if {at = 0}
+        \set at {\i}
+        \set shuts {false}
+        \set opens {false}
+        \set before {|}
+      \fi
+      \if {tok = ":|"} \set shuts {true}
+      \else \if {tok = "|:"} \set opens {true}
+      \else \if {not (shuts or opens)} \set before {\tok} \fi \fi \fi
+    \fi}
+  \if {at > 0} \musicSignRepeat \fi}
+
+\newcommand{\musicSignRepeat}{
+  \if {shuts and opens} \musicSign{at}{:|:}{:|}{|:}
+  \else \if {shuts} \musicSign{at}{:|}{:|}{none}
+  \else \musicSign{at}{|:}{\before}{|:} \fi \fi}
+
+\newcommand{\musicSign}[i: value, whole, end, open]{
+  \global\set msSignOf {\put{\msSignOf}{\i}{\whole}}
+  \global\set msSignEnd {\put{\msSignEnd}{\i}{\end}}
+  \global\set msSignOpen {\put{\msSignOpen}{\i}{\open}}}
+
+// Prints one of them at msX.
+\newcommand{\musicBarSign}[sign]{
+  \if {sign = "|"} \musicBarThin{msX}
+  \else \if {sign = "||"} \musicBarDouble
+  \else \if {sign = "|."} \musicBarFinal
+  \else \if {sign = "|:"} \musicBarRepeatStart{msX}
+  \else \if {sign = ":|"} \musicBarRepeatEnd
+  \else \if {sign = ":|:"}
+    \musicBarRepeatEnd
+    \musicBarRepeatOpen{msX + 0.95 * g}
+  \fi \fi \fi \fi \fi \fi}
+
 // A double barline (two thin rules), a final barline (a thin rule then a thick one), and the two repeat
-// barlines (a thick and thin rule with the dots on the inside of the repeated span).
+// barlines (a thick and thin rule with the dots on the inside of the repeated span). Where one repeat ends and the next
+// begins, the thick rule of the first has the thin rule and the dots of the second after it.
 \newcommand{\musicBarDouble}{
   \musicBarThin{msX}
   \musicBarThin{msX + 0.45 * g}}
@@ -2759,10 +2894,14 @@
   \musicBarThin{msX}
   \musicBarThick{msX + 0.55 * g}}
 
-\newcommand{\musicBarRepeatStart}{
-  \musicBarThick{msX}
-  \musicBarThin{msX + 0.55 * g}
-  \musicBarDots{msX + 0.95 * g}}
+\newcommand{\musicBarRepeatStart}[x: value]{
+  \musicBarThick{x}
+  \musicBarRepeatOpen{x}}
+
+// The thin rule and the dots after a thick rule at x.
+\newcommand{\musicBarRepeatOpen}[x: value]{
+  \musicBarThin{x + 0.55 * g}
+  \musicBarDots{x + 0.95 * g}}
 
 \newcommand{\musicBarRepeatEnd}{
   \musicBarDots{msX}

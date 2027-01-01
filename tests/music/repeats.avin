@@ -1,0 +1,235 @@
+module music
+
+// The repeat signs of the `music` package: what is printed for the barlines that stand beside them, and how a line breaks at one.
+import texish.layout.{Box, PictureOp}
+import texish.testing.{arcsIn, assertNear, labelsIn, opsOf, stampsIn, using}
+
+// The thick rule of a repeat and of a final barline.
+private val thickWidth = 4.0
+
+// What stands between the notes of a score: a thin rule as |, a thick one as I, two dots as :, and a note as o, each with its
+// place.
+private signParts(ops: Vector[PictureOp]) -> Vector[(real, string)] =
+  val thick = segmentsWhere(ops, w -> (w - thickWidth).abs < 0.000000001).filter(_.isUpright)
+  val parts = barlines(ops).map(s -> (s.from.0, "|"))
+    ++ thick.map(s -> (s.from.0, "I"))
+    ++ arcsIn(ops).map((x, _, _) -> (x, ":")).distinct
+    ++ heads(ops).map(s -> (s.x, "o"))
+  parts.sortBy(_.0)
+
+private signs(ops: Vector[PictureOp]) -> string = signParts(ops).map(_.1).mkString("")
+
+// The lines of a score, each by its signs and its notes.
+private repeatLines(notes: string, width: int, options: string = "") -> Vector[Box] =
+  scoreBoxes(s"\\set musicwidth {$width}\\score${inNoTime(options)}{$notes}")
+
+private signsOf(lines: Vector[Box]) -> Vector[string] = lines.map(line -> signs(opsOf(line)))
+
+private warningsOf(time: string, notes: string) -> Vector[string] =
+  using("music", s"\\score[time=$time]{$notes}").warnings
+
+@test("the barlines beside a repeat sign disappear into it, and the others stay")
+besideRepeats()
+  for (notes, wanted) in [
+    ("c | |: d", "oI|:o"),
+    ("c |: | d", "oI|:o"),
+    ("c :| | d", "o:|Io"),
+    ("c | :| d", "o:|Io"),
+    ("c || |: d", "oI|:o"),
+    ("c :| || d", "o:|Io"),
+    ("c :| |.", "o:|I"),
+    ("c | | || |: d", "oI|:o"),
+    ("| |: c", "I|:o"),
+    ("c | d || e |: f", "o|o||oI|:o"),
+    ("c | | d || | e", "o||o|||o"),
+  ] do
+    assertEq(signs(score(notes)), wanted, notes)
+  // what is between them does not keep them apart, unless it is a note
+  assertEq(signs(score("( c | ) |: \"G\" d")), "oI|:o")
+  assertEq(signs(score("c | r |: d")), "o|I|:o")
+
+@test("a sign that took a barline in stands as it does alone")
+sameRoom()
+  for (notes, alone) in [("c | |: d e", "c |: d e"), ("c :| || d e", "c :| d e")] do
+    assertEq(signParts(score(notes)), signParts(score(alone)), notes)
+
+@test("the end of a repeat and the beginning of the next are one sign with one thick rule")
+endAndBeginning()
+  for notes in ["c :| |: d", "c :| | |: d", "c | :| || |: | d"] do
+    val parts = signParts(score(notes))
+    assertEq(parts.map(_.1).mkString(""), "o:|I|:o", notes)
+    // the two halves are alike, each rule and the dots as far from the thick one as on the other side
+    val middle = parts(3).0
+    assertNear(middle - parts(2).0, 0.55 * 8.0, 0.001)
+    assertNear(parts(4).0 - middle, 0.55 * 8.0, 0.001)
+    assertNear(middle - parts(1).0, 0.95 * 8.0, 0.001)
+    assertNear(parts(5).0 - middle, 0.95 * 8.0, 0.001)
+    // the next note is a staff space from the dots, as after the beginning of a repeat
+    assertNear(parts(6).0 - parts(5).0, (1.0 + 0.22) * 8.0, 0.001)
+
+@test("signs that do not meet so are each printed whole")
+otherRepeats()
+  assertEq(signs(score("c |: :| d")), "oI|::|Io")
+  assertEq(signs(score("c :| :| d")), "o:|I:|Io")
+  assertEq(signs(score("c |: |: d")), "oI|:I|:o")
+  assertEq(signs(score("c :| |: :| d")), "o:|I|::|Io")
+
+@test("a repeat may begin and end a score, which is as wide as its sign")
+atTheEnds()
+  val both = score("|: c d :|")
+  assertEq(signs(both), "I|:oo:|I")
+  for (notes, reach) in [("c :|", 0.25), ("c :| |.", 0.25), ("c :| |:", 0.22), ("c | |:", 0.22)] do
+    val drawn = score(notes)
+    val staff = levelLines(drawn).filter(_.from.0 == 0.0).map(_.to.0).max
+    assertNear(staff - signParts(drawn).last.0, reach * 8.0, 0.001)
+
+@test("a line breaks before the beginning of a repeat, which the next line begins with")
+breakBefore()
+  for (sign, ending) in [
+    ("|:", "|"),
+    ("| |:", "|"),
+    ("|: |", "|"),
+    ("|| |:", "||"),
+    ("|. |:", "|I"),
+  ] do
+    val lines = repeatLines(s"c d e f $sign g a b c' |", 170)
+    assertEq(signsOf(lines), ["oooo" + ending, "I|:oooo|"], sign)
+    for line in lines do assertNear(line.width, 170.0, 0.001)
+
+@test("the sign between two repeats parts where a line breaks")
+breakBetween()
+  val lines = repeatLines("|: c d e f :| |: g a b c' :|", 185)
+  assertEq(signsOf(lines), ["I|:oooo:|I", "I|:oooo:|I"])
+  for line in lines do assertNear(line.width, 185.0, 0.001)
+  // the sign of the next line is where that of a score that begins with it is, and its note as far from it
+  val (first, next) = (signParts(opsOf(lines(0))), signParts(opsOf(lines(1))))
+  for i in 0..3 do assertNear(next(i).0, first(i).0, 0.001)
+
+@test("the sign at the start of a line comes after the clef and the key")
+afterTheKey()
+  val lines = repeatLines("c d e f |: g a b c' |", 190, "[key=Bb]").map(opsOf)
+  val line = lines(1)
+  assertEq(stampsIn(line)(0).code, gClef)
+  val key = stamped(line, flatSign)
+  assertEq(key.length, 2)
+  assertNear(signParts(line)(0).0 - key(1).x, 6.0 + 1.5 * 8.0, 0.001)
+
+@test("the sign takes its room in the line that has it")
+roomOfTheSign()
+  // the narrowest line that holds the first bar of a score, and the one that holds its second bar after the sign
+  fits(notes: string, width: int) -> bool =
+    using("music", s"\\set musicgap {8}\\set musicwidth {$width}\\score[time=none]{$notes}")
+      .warnings.isEmpty
+  // a score that fits in a width fits in every greater one
+  narrowest(notes: string) -> int
+    var low = 100
+    var high = 400
+    assert(not fits(notes, low - 1) and fits(notes, high), notes)
+    while low < high
+      val middle = (low + high) / 2
+      if fits(notes, middle) then high = middle else low = middle + 1
+    low
+  // a first line that is too narrow with the sign is not too narrow without it
+  val plain = narrowest("c d e f | c |")
+  assertEq(narrowest("c d e f |: c |"), plain)
+  assertEq(narrowest("c d e f | |: c |"), plain)
+  // and the second has to hold it
+  val second = narrowest("c | c d e f g a |")
+  val withSign = narrowest("c |: c d e f g a |")
+  assert(16 <= withSign - second <= 18, s"$second $withSign")
+
+@test("no line is the sign alone at the beginning of a score")
+neverAlone()
+  assertEq(signsOf(repeatLines("|: c d e f g a b c' | d :|", 120)), ["I|:oooooooo|", "o:|I"])
+
+@test("the bars are shared out among the lines with the signs that they have there")
+sharedRepeats()
+  val lines = repeatLines("c d e f |: c d e f |: c d e f |: c d e f |: c d e f :|", 480)
+  assertEq(lines.length, 2)
+  for line in lines do assert(line.width <= 480.001)
+  assertEq(signsOf(lines).map(_.take(3)), ["ooo", "I|:"])
+  assertEq(signsOf(lines).map(line -> line.count(_ == 'o')).sum, 20)
+  assertEq(signsOf(lines)(0).takeRight(2), "o|")
+
+@test("strums stand over their notes at a repeat, in both lines that break there")
+strumsAtRepeats()
+  strummed(width: int) -> Vector[Vector[PictureOp]] =
+    repeatLines("c d e f | |: c d e f :| |: c d e f :|", width, "[time=4/4, strums=d d d d]")
+      .map(opsOf)
+  for (width, count) in [(900, 1), (230, 3)] do
+    val lines = strummed(width)
+    assertEq(lines.length, count)
+    for line in lines
+      val at = segments(line)
+        .filter(s -> s.from.1 > topLine and not s.isUpright and not s.isLevel)
+        .map(_.to.0)
+      assertEq(at.length, heads(line).length)
+      for (strum, head) in at.zip(heads(line)) do assertNear(strum, head.x + 3.0, 0.001)
+  // the beats of a line are as long as one another
+  for line in strummed(230)
+    val beats = steps(heads(line).map(_.x))
+    for beat in beats do assertNear(beat, beats(0), 0.001)
+  assertEq(strummed(230).map(signs), ["oooo|", "I|:oooo:|I", "I|:oooo:|I"])
+
+@test("the words go on over a repeat, a syllable to a note")
+wordsAtRepeats()
+  val words = ["a", "b", "c", "d", "e", "f", "g", "h"]
+  val lines = repeatLines("c d e f :| |: c d e f :|", 180, s"[lyrics=${words.mkString(" ")}]")
+  assertEq(lines.length, 2)
+  assertEq(lines.flatMap(line -> labelsIn(opsOf(line)).map(_.text)), words)
+
+@test("a tie and a slur over a repeat go on in the next line from the end of its sign")
+curvesAtRepeats()
+  assertEq(curves(score("c- :| |: c")), 1)
+  for notes in ["a a a a- |: a a a a |", "a a a ( a |: +a ) a a a |"] do
+    val lines = repeatLines(notes, 170).map(opsOf)
+    assertEq(lines.map(curves), [1, 1], notes)
+    val dots = arcsIn(lines(1))(0)
+    assertNear(arcsOf(lines(1))(0).low(0).0, dots.0 + dots.2, 0.001)
+
+@test("a whole rest alone in its bar is in the middle of it after a repeat sign that begins a line")
+restAtRepeat()
+  val line = opsOf(repeatLines("c d e f |: r1 | c d e f |", 220)(1))
+  val parts = signParts(line)
+  val rest = stamped(line, restWhole)(0)
+  // from the dots, 0.22 staff spaces past their middle, to the middle of the next barline
+  assertNear(rest.x - (parts(2).0 + 0.22 * 8.0), parts(3).0 - (rest.x + 6.0), 0.001)
+
+@test("an upbeat may be followed by a repeat, and a last bar that goes with it by the next part")
+upbeatsAtRepeats()
+  for notes in [
+    "d | |: g2 a | g2 :|",
+    "d |: g2 a | g2 :|",
+    "d |: g2 a | g2 a | g2 |.",
+    "|: d | g2 a | g2 :| |: d | g2 a | g2 :|",
+    "|: d | g2 a | g2 :| g2 a | g2 |.",
+    "d |: g2 a :| |: g2 a | g2 |.",
+    "d | g2 || a :| |: g2 a | g2 |.",
+  ] do
+    assertEq(warningsOf("3/4", notes), [], notes)
+  // a repeat in the middle of a bar
+  assertEq(warningsOf("4/4", "c d :| |: e f | g1 | c d |: e f |."), [])
+
+@test("a bar that is wrong at a repeat is still warned of, and the bars are numbered on")
+wrongAtRepeats()
+  wrong(notes: string, bar: int, length: string)
+    val found = warningsOf("3/4", notes)
+    assertEq(found.length, 1, s"$notes: $found")
+    assert(found(0) contains s"\\score: bar $bar lasts $length, and the time is 3/4", found(0))
+  // a barline that is not printed has its bar checked
+  wrong("g2 a | g2 | |: g2 a |.", 2, "2/4")
+  wrong("g2 a | g2 | :| g2 a |.", 2, "2/4")
+  wrong("g2 a |: g1 :| g2 a |.", 2, "4/4")
+  wrong("d |: g2 a | g1 |.", 2, "4/4")
+  wrong("g2 a | g2 :| g2 a |.", 2, "5/4")
+  wrong("|: d | g2 a | g2 :| g2 a | g1 |.", 4, "4/4")
+
+@test("strums begin with the first whole bar after an upbeat that a repeat ends")
+strumsAfterUpbeatRepeat()
+  val drawn = musicIn(raw"\score[time=3/4, strums=d4 d4 d4]{d |: g a b | g2 :|}")
+  val at = segments(drawn)
+    .filter(s -> s.from.1 > topLine and not s.isUpright and not s.isLevel)
+    .map(_.to.0)
+  val notes = heads(drawn).map(_.x + 3.0)
+  assertNear(at(0), notes(1), 0.001)
+  assertEq(at.length, 5)
