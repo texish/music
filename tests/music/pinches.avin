@@ -459,7 +459,7 @@ pinchMessages()
   ] do
     val failure = failureOf(s"\\score$source")
     assert(failure contains s"\\score: $said", s"$source: $failure")
-  assert(failureOf(raw"\score[tab, inner={g4}]{g4}") contains "unknown option 'inner'")
+  assert(failureOf(raw"\score[tab, middle={g4}]{g4}") contains "unknown option 'middle'")
   // without a tab no string is asked for
   for notes in ["3g&3b4", "e,&f,4", "c,&b4"]
     assertEq(warningsOf(s"\\score[time=none]{$notes}"), [], notes)
