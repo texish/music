@@ -510,8 +510,8 @@ A bar of the bass that is not as long, and bars that it has too few or too many 
 ```
 
 ```text
-\score: bar 1 of the bass lasts 2/4, and the time is 3/4 (line 1, column 24):
 \score: the bass has 2 bars, and the notes have 3; the last has none (line 1, column 30):
+\score: bar 1 of the bass lasts 2/4, and the time is 3/4 (line 1, column 24):
 ```
 
 A chord name in the bass. It stands among the notes:
