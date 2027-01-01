@@ -1,6 +1,6 @@
 # Tablature, pinches and more voices
 
-The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) the first three are built: repeat signs, the tab staff, and tab alone. The words
+The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) four are built: repeat signs, the tab staff, tab alone, and the second voice. The words
 "today" and "now" mean version 1.3.1, which has one voice on one staff.
 
 ## In short
@@ -268,7 +268,8 @@ It is outside the lines, and no stem ever crosses a number:
 | quarter | a whole stem |
 | eighth and shorter | a whole stem with a flag, or a beam, which is always level |
 
-One voice has its stems under the tab. With more voices those of the notes are over it, and those of `bass` and `inner` under it. A dot
+One voice has its stems under the tab. With more voices those of the notes are over it, and those of `bass` and `inner` under it, in every bar of the score. Names, boxes and strums are
+clear of the whole row over the tab, so that they are on one line over one line of stems. A dot
 stands to the right of the stem at its foot, by the tab; that of a whole note follows the number. A rest stands in the row of the
 stems of its voice, never among the numbers, where at the same moment another voice may have one. The whole and the half rest have
 there the short line that the font has for them outside a staff, U+E4F4 and U+E4F5.
@@ -277,7 +278,8 @@ The row begins 0.6 times `musicgap` past a number on the outermost string. A who
 a flag, the bars of a beam, or a rest under a beam need it, so that they end on one line; the edge of a beam is on that line too. `musicRowPlan` reckons a row outwards from the lines, by
 `msUpOf` on either side, so that the notes can have one over the tab when there is a bass.
 
-A tie is not drawn: the parentheses say it. Articulations and fermatas are over the lines, and over a slur; between the lines they could be taken for part of a number.
+A tie is not drawn: the parentheses say it. Articulations and fermatas are over the lines, and over a slur; between the lines they could be taken for part of a number. With more voices
+they are past the stems of their row, those of the lower voices under the tab.
 
 ## How it fits into the package
 
@@ -335,13 +337,15 @@ is now. So a melody stays on its line, and the first note of a score gets its ro
 
 - **Stems** of the notes go up and those of `bass` and `inner` down, in every bar in which one of these has a note or a printed rest. A bar in
   which they have only `s`, or nothing, is set as one voice is.
-- **Curves and marks.** Slurs, ties and marks of the notes are over them, those of the others under them.
+- **Curves and marks.** Slurs, ties and marks of the notes are over them, those of the others under them. Marks are as far from the end of a stem as they are from the edge of a head, and
+  a tie begins and ends beside a stem that is on its side, as a slur does.
 - **Rests** of the notes are two spaces up and those of the bass two down from where they are, and farther, by whole spaces, until they are clear of the
-  other voices. Those of `inner` are in the usual place, and clear the others in the same way. Rests of the same length that begin together are one, in the usual place.
-- **Shared heads.** Two notes of one pitch are one head with two stems, if both heads are black and both or neither have a dot.
-  Otherwise they are side by side, that of the notes on the left. `bass` and `inner` have stems on one side, and so share one only if their lengths are the same.
+  other voices by a quarter of a space. Those of `inner` are in the usual place, and clear the others in the same way. Rests of the same length that begin together are one, in the usual place.
+- **Shared heads.** Two notes of one pitch are one head with two stems, if both heads are black, or both are those of half notes, and both or neither have a dot.
+  Otherwise they are side by side, that of the notes on the left; so are two whole notes, which have no stems to show that they are two. `bass` and `inner` have stems on one side, and so share one only if their lengths are the same.
 - **Seconds** between the voices, and voices that cross: the head of the notes is on the left and the other on the right, so
-  that the two stems are nearly in line. The notes stay in their place and the lower voice gives way.
+  that the two stems are in line, one above the other. The notes stay in their place and the lower voice gives way. Where the voices cross, both stems are between the heads and go past one another,
+  so the lower voice is a quarter of a space farther, and as much past a flag.
 - **`bass` and `inner` at one moment** with the same length are one stem with both heads. With different lengths the heads of `inner` go to the
   right by the width of a head and a stem, so that each has its own stem.
 - **Accidentals** of a moment are placed for all voices together, by the rule above. A sign that two have on one pitch is
@@ -392,6 +396,9 @@ Errors, where what is written cannot be set:
 | `c,4` | `\score: the note 'c,4' is lower than every string of the tuning` |
 | `3g&3b` | `\score: '3g&3b' has two notes on string 3, and a string sounds one at a time` |
 | `c,&…` of more notes than strings | `\score: there is no string left for a note of '…'; write the strings of the others, as in 6g,` |
+| `bass={\|}` | `\score: there are no notes in the bass` |
+| `bass={3/2:2}` under `3/0:4` | `\score: '3/0:4' and '3/2:2' are both on string 3, and a string sounds one at a time` |
+| `bass={e,2}` under `f,2` | `\score: there is no string left for the note 'e,2'; write the strings of the others, as in 6g,` |
 | `g,2&b4` | `\score: 'g,2&b4' has a length within it; notes that are struck together have one, at the end` |
 | `g,&r4` | `\score: 'g,&r4' has a rest in it, and & joins notes` |
 | `g&g4` | `\score: 'g&g4' has one note twice` |
@@ -400,13 +407,11 @@ Errors, where what is written cannot be set:
 | `tuning={e 3}` | `\score: '3' in the tuning is no note; the strings are named from the thickest to the thinnest, as e, a, d g b e'` |
 | `capo=x` | `\score: capo is the number of a fret, not x` |
 
-Two notes that are written on one string in two voices at one moment get the message of `3g&3b`, with both named.
-
 Warnings, with the place in the source, as those of the strums:
 
 | What | Message |
 |---|---|
-| a bar that is too long or short | `\score: bar 2 of the bass lasts 2/4, and the time is 3/4` |
+| a bar that is too long or short | `\score: bar 2 of the bass lasts 2/4, and the time is 3/4`, or without a time, and under a short bar of the notes, `…, and the bar of the notes 3/4` |
 | too few bars of bass | `\score: the bass has 3 bars, and the notes have 4; the last has none`; not for `inner` |
 | too many | `\score: the bass has 5 bars, and the notes have 4; what is over is left out` |
 | letters that do not fit their bar | `\score: bar 1 of the picking has 7 entries, and notes begin there at 8 moments` |

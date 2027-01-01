@@ -42,6 +42,7 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | `scale` | all of it larger or smaller, words too | `1` |
 | `chordboxes` | a [chord box](#chord-boxes) in place of each chord name | `musicchordboxes` |
 | `strums` | a row of [strums](#strums) over the staff | none |
+| `bass` | a [second voice](#a-second-voice), the lowest | none |
 | `tab` | a [tab staff](#tablature) under the staff | `false` |
 | `staff` | the staff; `[tab, staff=false]` is [tab alone](#tab-alone) | `true` |
 | `tuning` | the open strings, from the thickest to the thinnest | `musictuning` |
@@ -221,9 +222,35 @@ part in the spacing: every beat of a line is as long as the others, over short n
 that the hand reads the time in the distances. A beat is longer only where its words need more room. After an upbeat the strums begin with the first whole bar;
 a first bar of strums that is as short as the upbeat stands over it.
 
+## A second voice
+
+`bass` is a voice below the notes, with a rhythm of its own. It is held while the melody goes on, or goes on while that is held:
+
+```texish
+\score[key=G, time=3/4, bass={g,2. | g,2. | c4 e4 e4 | g,2}, lyrics={A -- maz -- ing _ grace, how sweet the sound}]{
+  d4 | "G" g2 ( [ b8 g8 ] ) | b2 a4 | "C" g2 e4 | "G" d2
+}
+```
+
+It is written as the notes are, with rests, beams, slurs, ties and marks. Chord names, dynamics, hairpins and words belong to the notes, and stand
+there alone.
+
+- **Its bars** are parted by `|` and go under those of the notes in order. They begin with the first whole bar, or with the upbeat if the first bar of the bass is
+  as short as that. They do not begin again as strums do. Which barline is printed is said in the notes alone.
+- **`s`** is time without a sign, for a beat on which the bass has nothing: `bass=s4 g,2`. `r` is a rest that is printed.
+- **Stems** go up from the notes and down from the bass, in each bar in which the bass has a note or a printed rest. In the others, as in the upbeat above, the
+  notes stand as they do alone. Slurs, ties and marks are over the notes and under the bass.
+- **Where the two meet**, a pitch that both have is one head with two stems if the heads look the same, and two heads side by side if not. For a second, and for
+  a bass that is higher than the note, the head of the bass is moved to the right. Accidentals are in columns, and the rests move out of the way;
+  two rests of one length are one.
+- **The room** goes by the shortest note that sounds, in either voice. Under strums it goes by the time, as ever.
+
+An accidental holds in both voices as far as the end of its bar, for the frets of a [tab](#tablature). The signs are printed as they are written.
+
 ## Tablature
 
-`tab` puts a tab staff under the staff. It shows the strings and the frets of the same notes, which are written once.
+`tab` puts a tab staff under the staff. It shows the strings and the frets of the same notes, which are written once, and of the
+[bass](#a-second-voice) with them.
 
 ```texish
 \usepackage{music}
@@ -259,6 +286,10 @@ A string that is not written is, in this order:
 2. the string on which the chord that was named last has this note, by its `\chordshape`, and the thinner one if two have it. This is what the
    hand already holds, and it counts with `chordboxes=false` too;
 3. the string with the lowest fret.
+
+With a [bass](#a-second-voice) the strings of both voices are chosen together. What begins at one moment is on strings of its own, those that are written first and then the highest
+note first. A string on which a note of the other voice still sounds is taken only where there is no other, and that note then ends there. One pitch in both voices at one moment is one
+number.
 
 **Before the first chord name of a score, as in an upbeat, the lowest fret counts.** So it does after a name without a shape.
 
@@ -297,6 +328,16 @@ its letter.
 
 A dot stands beside the stem, at its end by the lines, and that of a whole note beside the number. Rests are in the row of the stems; a whole and a half rest have
 a short line of their own there, from which the one hangs and on which the other stands. Where a rest would be in the way, write `s8`, which takes the time and prints nothing.
+
+With a [bass](#a-second-voice) the stems, beams and rests of the notes are over the lines, in every bar, and those of the bass under them:
+
+```texish
+\score[tab, staff=false, key=G, time=4/4, bass={6/3:2 4/0:2 | 6/3:1}]{
+  r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/0:8 2/3:8 1/3:8 ] | 1/3:1 ||
+}
+```
+
+Slurs and marks are then past the stems of their row, and names, boxes and strums over the upper one.
 
 A slur is over its numbers. A tie is not drawn, for the parentheses of the next number say it. Accents and other marks are over the lines. Dynamics
 and then words are under the row of the stems; names, boxes, strums and the capo are over the first string, and repeats are as in a staff. The time is printed,
@@ -461,6 +502,37 @@ A bass note whose string is not known. Write `5b4`, or give the chord a shape:
 \score: the bass note 'b4' needs its string, as in 5b4, or a chord with a \chordshape before it, whose lowest string it takes (line 1, column 1):
 ```
 
+A bar of the bass that is not as long, and bars that it has too few or too many of:
+
+```texish error
+\score[time=3/4, bass={g,2 | g,2.}]{g2. | a2. | b2. ||}
+```
+
+```text
+\score: bar 1 of the bass lasts 2/4, and the time is 3/4 (line 1, column 24):
+\score: the bass has 2 bars, and the notes have 3; the last has none (line 1, column 30):
+```
+
+A chord name in the bass. It stands among the notes:
+
+```texish error
+\score[bass={"G" g,1}]{g1}
+```
+
+```text
+\score: the bass has '"G"', which belongs among the notes: chord names, dynamics and hairpins stand there (line 1, column 1):
+```
+
+Two notes that begin together and want one string. Write another string for one of them, or none:
+
+```texish error
+\score[tab, bass={3/2:1}]{3/0:1}
+```
+
+```text
+\score: '3/0:1' and '3/2:1' are both on string 3, and a string sounds one at a time (line 1, column 1):
+```
+
 Neither a staff nor a tab:
 
 ```texish error
@@ -502,4 +574,4 @@ comparison/compare.zsh out new=$(which texish)
 
 ## What it does not do
 
-There is one voice on one staff: no chords of several heads, no second voice, and no two staves joined for a piano. There are no triplets, no grace notes, no first and second endings of a repeat, and no change of key, time or clef within a score. It makes no sound.
+There is one staff with two voices at the most: no chords of several heads, no third voice, and no two staves joined for a piano. There are no triplets, no grace notes, no first and second endings of a repeat, and no change of key, time or clef within a score. It makes no sound.

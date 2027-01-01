@@ -15,6 +15,7 @@
 //     scale=0.8        all of it smaller, words too
 //     chordboxes       a box for each chord, which shows where the fingers go
 //     strums=…         a row of strums for the guitar, in a rhythm of its own
+//     bass=…           a second voice, the lowest, with its stems down
 //     tab              a tab staff under the staff, which shows the strings and the frets of the same notes
 //     staff=false      with tab: the tab alone, with the time and the rhythm of the notes
 //     tuning=…         the open strings, from the thickest to the thinnest, as they are written on the staff
@@ -97,14 +98,23 @@
 // the next, as far along as the time goes, and the notes are spaced so that every beat is as long as the others. A bar of
 // strums that does not last as long as that of the notes gives a warning.
 //
-// tab sets a tab staff under the staff, from the same notes. The frets are worked out: an accidental that is not written goes by the
+// bass is a second voice, lower than the notes, with a rhythm of its own. It is written as they are, with rests, beams, slurs and ties, and its bars, parted by |, go under
+// theirs, from the first whole bar on, or from the upbeat if its own first bar is as short:
+//
+//     \score[key=G, time=3/4, bass={g,2. | g,2. | c2. | g,2}]{d4 | "G" g2 ( [ b8 g8 ] ) | b2 a4 | "C" g2 e4 | "G" d2}
+//
+// In each bar in which it has a note or a rest the stems of the notes go up and its own down, and curves and marks are over the notes and under
+// the bass. Chord names, dynamics and words belong to the notes, and they say which barline is printed.
+//
+// tab sets a tab staff under the staff, from the same notes, of both voices. The frets are worked out: an accidental that is not written goes by the
 // key and by those before it in the bar; the string is the one that is written, or that which has the note in the \chordshape
-// of the chord named there, or else the one with the lowest fret:
+// of the chord named there, or else the one with the lowest fret; and one on which no other note sounds, if there is such a one:
 //
 //     \score[tab, key=G, time=3/4, capo=2]{d4 | "G" g2 ( [ b8 g8 ] ) | 3b2 a4 | 2/1:2. ||}
 //
 // With staff=false the tab stands alone. It has the time, and under its lines a row of stems, flags, beams and rests, where a half note
-// has a stem of half the length and a whole note has none. The key is not printed, and counts for the frets.
+// has a stem of half the length and a whole note has none. With a bass the notes have that row over the lines, and the bass has it under them.
+// The key is not printed, and counts for the frets.
 //
 // Heads, clefs, flags, rests, accidentals and time-signature figures are glyphs of the music font, stamped with \fontglyph;
 // stems, beams, slurs, staff lines, ledger lines and barlines are drawn. A line of the staff is
