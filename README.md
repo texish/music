@@ -43,6 +43,7 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | `chordboxes` | a [chord box](#chord-boxes) in place of each chord name | `musicchordboxes` |
 | `strums` | a row of [strums](#strums) over the staff | none |
 | `bass` | a [second voice](#a-second-voice), the lowest | none |
+| `picking` | the [letters of the picking hand](#the-letters-of-the-picking-hand) | none |
 | `tab` | a [tab staff](#tablature) under the staff | `false` |
 | `staff` | the staff; `[tab, staff=false]` is [tab alone](#tab-alone) | `true` |
 | `tuning` | the open strings, from the thickest to the thinnest | `musictuning` |
@@ -344,6 +345,41 @@ say only that the notes share a syllable, and is left out. A tie is not drawn, f
 and then words are under the row of the stems; names, boxes, strums and the capo are over the first string, and repeats are as in a staff. The time is printed,
 and the key is not, but it counts for the frets: `key=A` belongs there as it does over a staff.
 
+### The letters of the picking hand
+
+`picking` is a row of letters under the lowest staff: `p` the thumb, `i` the index, `m` the middle, `a` the ring and `c` the little finger.
+
+```texish
+\score[tab, staff=false, key=G, time=4/4, bass={6/3:2 4/0:2 | 6/3:1}, picking={p i m a p i m a | pa}]{
+  r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/0:8 2/3:8 1/3:8 ] | 1/3:1 ||
+}
+```
+
+There is an entry for each moment at which a note begins, in the notes or in the [bass](#a-second-voice):
+
+| Written | What it is |
+|---|---|
+| `p` | one note, with the thumb |
+| `pa` | a pinch: a letter for each note that begins there, from the thickest string to the thinnest, which is on top |
+| `_` | a moment without letters |
+
+Rests, `s` and a note that is tied to the one before have no entry. One pitch in both voices is one note.
+
+Bars are parted by `|`. **When the notes have more bars, the letters begin again**, as strums do, so one bar is enough for a pattern. **With `||` at the end they do not**:
+
+| Written | What it does |
+|---|---|
+| `picking=p i m a` | the same letters in every bar |
+| `picking={p i m a \|\|}` | in the first bar alone, and after an upbeat in the first whole one |
+| `picking={p i m a \| p i m a \| pa}` | each of three bars its own |
+| `picking={i \| p i m}` | `i` under an upbeat of one note, and `p i m` in every bar after it |
+
+The letters begin with the first whole bar. Where there is an upbeat, a first bar of letters that fits it stands there, if others follow.
+A last bar that lacks the upbeat takes as many as it has room for, and a bar in which no note begins has none.
+
+They go with a staff, with a tab or with both. Under a staff alone they are between the dynamics and the words, and under a tab alone before the dynamics, next to the stems. Notes
+move apart where the letters need the room, and a line of music without letters has no row for them.
+
 ### Strings and capo
 
 The tuning is written in the letters of the notes, from the thickest string to the thinnest: `e, a, d g b e'` for the guitar. Guitar music is written
@@ -422,6 +458,7 @@ Of the tab and the capo.
 | `musictabgap` | from one line of the tab to the next | 1.5 times `musicgap` |
 | `musictabdrop` | from the lowest ink of the staff, with its notes, or of the words under it, to the first line of the tab | 2.5 times `musicgap` |
 | `musictabstyle` | style of the frets | `drawingstyle`, `\sffamily`, 1.9 times `musicgap` |
+| `musicpickingstyle` | style of the letters of the picking hand | `musiclyricstyle`, `\itshape`, 2.4 times `musicgap` |
 | `musiccapostyle` | style of "Capo 3" | `musiclyricstyle` |
 | `musiccaponame` | the word itself, for another language: `\renewcommand{\musiccaponame}{Capodastre}` | `Capo` |
 
@@ -532,6 +569,36 @@ Two notes that begin together and want one string. Write another string for one 
 
 ```text
 \score: '3/0:1' and '3/2:1' are both on string 3, and a string sounds one at a time (line 1, column 1):
+```
+
+Letters of the picking hand that do not fit their bar. Where they have begun again, the bar of the notes is named too: `and in bar 16 notes begin at 1 moment`:
+
+```texish error
+\score[time=3/4, picking=p i]{g4 a4 b4 ||}
+```
+
+```text
+\score: bar 1 of the picking has 2 entries, and notes begin there at 3 moments (line 1, column 26):
+```
+
+A pinch with too many letters or too few:
+
+```texish error
+\score[bass=g,1, picking=p]{b1}
+```
+
+```text
+\score: the picking 'p' is for 1 note, and there are 2 (line 1, column 26):
+```
+
+What is no finger:
+
+```texish error
+\score[picking=p x]{g2 a2}
+```
+
+```text
+\score: 'x' is no finger; they are p, i, m, a and c, or _ for none (line 1, column 1):
 ```
 
 Neither a staff nor a tab:

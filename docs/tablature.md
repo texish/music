@@ -1,6 +1,6 @@
 # Tablature, pinches and more voices
 
-The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) four are built: repeat signs, the tab staff, tab alone, and the second voice. The words
+The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) five are built: repeat signs, the tab staff, tab alone, the second voice, and the letters of the picking hand. The words
 "today" and "now" mean version 1.3.1, which has one voice on one staff.
 
 ## In short
@@ -92,10 +92,20 @@ Use a pinch where all its notes last as long, and a voice where one is held or h
 There is an entry for each moment at which a note begins, in any voice. `p`, `i`, `m`, `a` and `c` are the thumb, the index, the
 middle, the ring and the little finger. `pa` is a pinch: a letter for each note that begins there, from the thickest string to the
 thinnest. `_` is a moment without letters. Rests, `s`, and a note that is tied to the one before have no entry. Bars are parted by
-`|`, and begin again when the notes have more, as those of the strums do, with the same rule for an upbeat.
+`|`, and begin again when the notes have more, as those of the strums do, with the same rule for an upbeat: a first bar of letters that fits the
+upbeat, with an entry for each moment and a letter for each note, is that of the upbeat, if others follow it.
+
+**`||` at the end says that they do not begin again.** `picking={p i m a p i m a ||}` has letters in the first bar, after an upbeat in the first whole one, and none
+after it, and there is no warning. A pattern that stays the same is often printed so.
+
+One pitch in two voices is one note here, as it is one number in the tab, unless it is written on two strings. So the same letters go with a tab and without.
+
+A bar that begins again is no mistake under a bar in which no note begins, and it has no letters there; nor in a last bar that lacks the upbeat, where what is over is left out.
+A bar of `_` alone is for a bar in which no note begins.
 
 The letters are in a row under the lowest staff, a pinch with its thinnest string on top. With the ordinary staff alone the row is between
-the dynamics and the words.
+the dynamics and the words. The first row is as far from the lines as words are, `musiclyricdrop`, or 0.6 times `musicgap` clear of the notes, the numbers, the stems or the dynamics
+over it, if that is farther. A line of music without letters has no room for them, and one without a pinch has room for one row.
 
 ### The capo
 
@@ -122,9 +132,12 @@ and dots and with room for them, at the start of a score, within it, in the midd
 | `musictabgap` | from one line of the tab to the next | 1.5 times `musicgap` |
 | `musictabdrop` | from the lowest ink of the staff, with its notes, or of the words under it, to the first line of the tab | 2.5 times `musicgap` |
 | `musictabstyle` | style of the frets | `drawingstyle`, `\sffamily`, 1.9 times `musicgap` |
-| `musicpickingstyle` | style of the letters | `musiclyricstyle`, `\itshape`, 0.8em |
+| `musicpickingstyle` | style of the letters | `musiclyricstyle`, `\itshape`, 2.4 times `musicgap` |
 | `musiccapostyle` | style of "Capo 3" | `musiclyricstyle` |
 | `musiccaponame` | the word itself, for another language | `Capo` |
+
+The letters have the height of an x, and are read from as far away as the frets. At 2.4 times `musicgap` an x is about 0.95 times `musicgap` high, and a figure of the frets 1.3; at 0.8em, the
+size that was planned, it is 0.65, and too small from a music stand.
 
 Guitar music is written an octave over its sound. The tuning is therefore given as it is written, in the same letters as the
 notes: the open thin string is `e'`, in the top space of the treble staff. The tuning also says how many lines the tab has:
@@ -379,7 +392,7 @@ and names, count from string 1.
 | `musicBarRule`, `musicBarDots` and the barlines | both staves; the signs of a repeat that meet |
 
 New are `musicMoments`, `musicPitches`, `musicFrets` (strings and frets), `musicHeadSides` and `musicAccColumns`
-(seconds and accidentals), `musicTabLines`, `musicTabFrets`, `musicTabStems`, `musicPickingPlan` and `musicPickingDraw`.
+(seconds and accidentals), `musicTabLines`, `musicTabFrets`, `musicTabStems`, `musicPickingPlan`, `musicPickingDraw` and `musicHeights` (the heights of each line of music by itself).
 
 ## The messages
 
@@ -406,6 +419,7 @@ Errors, where what is written cannot be set:
 | `g&g4` | `\score: 'g&g4' has one note twice` |
 | `bass={"G" g,2.}` | `\score: the bass has '"G"', which belongs among the notes: chord names, dynamics and hairpins stand there` |
 | `picking=p x` | `\score: 'x' is no finger; they are p, i, m, a and c, or _ for none` |
+| `picking={\|}` | `\score: there are no letters in the picking` |
 | `tuning={e 3}` | `\score: '3' in the tuning is no note; the strings are named from the thickest to the thinnest, as e, a, d g b e'` |
 | `capo=x` | `\score: capo is the number of a fret, not x` |
 
@@ -417,7 +431,12 @@ Warnings, with the place in the source, as those of the strums:
 | too few bars of bass | `\score: the bass has 3 bars, and the notes have 4; the last has none`; not for `inner` |
 | too many | `\score: the bass has 5 bars, and the notes have 4; what is over is left out` |
 | letters that do not fit their bar | `\score: bar 1 of the picking has 7 entries, and notes begin there at 8 moments` |
-| a pinch with too few letters | `\score: the picking 'pa' is for 2 notes, and there are 3` |
+| the same in another bar than their own, where they have begun again | `\score: bar 1 of the picking has 8 entries, and in bar 16 notes begin at 1 moment` |
+| a pinch with too few letters, or too many | `\score: the picking 'pa' is for 2 notes, and there are 3` |
+| bars of letters that are not all used the last time | `\score: the picking has 2 bars, and the notes have 3; it begins again, and the last time not all are used` |
+| too many | `\score: the picking has 3 bars, and the notes have 2; what is over is left out` |
+
+Letters that do not fit are set as far as they go, and each bar or pinch of them is warned of once. The bars have the numbers of the notes, so the first whole bar is 1.
 
 A written string is not questioned, even where the frets of a moment are too far apart for a hand. Without `tab` strings are read
 and have no effect, and no message about one that is missing or taken is given: the same notes can be set with and without tab.
@@ -470,7 +489,7 @@ The three choices that were open are decided as they were recommended, and all p
 1. **A half note in tab alone** has a stem of half the length. It has to be seen as shorter at a glance, beside whole stems and at reading
    distance. If the rendering does not show that, the length is changed, not the sign.
 2. **The other voices** are the options `bass` and `inner`, rows with their own rhythm over the same bars, as the strums are.
-3. **The letters** are a row under the lowest staff, and it can begin again by itself.
+3. **The letters** are a row under the lowest staff, and it begins again by itself, unless it ends with `||`.
 
 The guitar course asks for these besides, and each is tested:
 
