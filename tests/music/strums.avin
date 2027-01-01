@@ -429,6 +429,19 @@ highNotes()
   // boxes alone too
   assert(overStaff(boxed("\"A\" e'''4"))(0).y > heads(high)(1).y + 4.0)
 
+@test("a box is as far over the highest ink under it as over a staff with none, and a name nearer")
+boxOverNotes()
+  // the foot of a box is its lowest ink, and a head goes 4 over its middle
+  val rise = overStaff(boxed("\"A\" b4"))(0).y - topLine
+  assertNear(rise, 8.8, 0.001)
+  for note in ["g'1", "b'1", "e'''1"] do
+    val drawn = boxed(s"\"A\" $note")
+    assertNear(overStaff(drawn)(0).y - heads(drawn)(0).y - 4.0, rise, 0.001)
+    val named = score(s"\"A\" $note")
+    assert(overStaff(named)(0).y - heads(named)(0).y - 4.0 < rise)
+  // a high note that is not under the box does not raise it
+  assertNear(overStaff(boxed("\"A\" b1 b1 b1 b1 e'''1"))(0).y - topLine, rise, 0.001)
+
 @test("a scale makes the boxes and the strums smaller with the score")
 scaled()
   measured(options: string) -> Vector[real] =

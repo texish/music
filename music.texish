@@ -197,7 +197,7 @@
 \newcommand{\musicchordgap}{0.65em}                  // the least white space between two chord names
 \set musicchordsupscale {0.7}                        // a chord extension's size (the 7 of G7), as a fraction of the size of the name
 \set musicchordsupraise {0.4}                        // how far an extension is raised, as a fraction of the size of the name
-\newcommand{\musicchordrise}{\the{1.1 * musicgap}}   // from the highest staff line up to the baseline of the chord names; high notes raise it
+\newcommand{\musicchordrise}{\the{1.1 * musicgap}}   // from the highest staff line up to the baseline of the chord names, or to the boxes; high notes raise it
 \newcommand{\musicwidth}{\the{hsize}}                // how wide a score may be; a longer one is broken into lines of just this width
 \newcommand{\musicsystemgap}{0.6em}                  // the space between those lines, beyond that which is in them
 
@@ -2340,10 +2340,12 @@
 // How far over the staff the strums and the names or boxes of chords have to begin, in staff spaces, into msUnderStrums and
 // msUnderNames: three fifths of a space over all that the notes under them have. An arrow or a ring stands over the head,
 // and the end of a stem at the side of that is half a space under its foot, as a fermata is over a note: closer than that the two look
-// joined. A name is over every note that begins before its end.
+// joined. A name is over every note that begins before its end. A box is large and has an edge of its own, so it is as far over the notes as
+// it is over a staff with none above it, musicchordrise.
 \newcommand{\musicOverPlan}{
   \global\set msUnderStrums {0}
   \global\set msUnderNames {0}
+  \set nameOver = {\if {msBoxes}\the{max(0.6, musicchordrise / g)}\else 0.6\fi}
   \for\k{\range{1}{\skN}}{
     \set i = {skTok[k]}
     \if {i in msTops}
@@ -2361,7 +2363,7 @@
     \while {i <= size(msList) and msTokX[min(i, size(msList))] - 1.3 * g < to}{
       \if {i in msTops}
         \set top = {msTops[i]}
-        \if {msTokX[i] - top[3] * g < to} \global\set msUnderNames = {max(msUnderNames, top[1] - 3.4)} \fi
+        \if {msTokX[i] - top[3] * g < to} \global\set msUnderNames = {max(msUnderNames, top[1] - (4 - nameOver))} \fi
       \fi
       \set i = {i + 1}}}}
 

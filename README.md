@@ -305,7 +305,7 @@ Set a number or a word with `\set`, a length in `em` or a style with `\newcomman
 | `musicchordgap` | the least space between two chord names | `0.65em` |
 | `musicchordsupscale` | the size of the 7 of G7, as a fraction of that of the name | `0.7` |
 | `musicchordsupraise` | how far it is raised, as a fraction of the size of the name | `0.4` |
-| `musicchordrise` | from the highest line of the staff to the chord names; notes, slurs and strums under them raise them | 1.1 times `musicgap` |
+| `musicchordrise` | from the highest line of the staff to the chord names or boxes; notes, slurs and strums under them raise them, a box by as much as they go over the staff | 1.1 times `musicgap` |
 | `musicwidth` | how wide a score may be | the width of the line |
 | `musicsystemgap` | the space between the lines of a long score | `0.6em` |
 | `musiclyricstyle` | style of the words | `drawingstyle` |
