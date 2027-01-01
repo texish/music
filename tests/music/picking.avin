@@ -1,0 +1,295 @@
+module music
+
+// The letters of the picking hand: the moments that they stand at, the bars that begin again, their row under each sort of staff, their room and their messages.
+import texish.layout.PictureOp
+
+import texish.testing.{assertNear, Label, labelsIn, lookOf, opsOf}
+
+private letters(ops: Vector[PictureOp]) -> Vector[Label] =
+  labelsIn(ops).filter(l -> ["p", "i", "m", "a", "c"] contains l.text).sortBy(_.middle.0)
+
+// The letters from left to right, with a + between those that are over one another, the lowest first.
+private rowOf(ops: Vector[PictureOp]) -> string =
+  val found = letters(ops).sortBy(l -> int(l.middle.0 * 100.0 + 0.5) * 1000 + int(l.y))
+  found
+    .zipWithIndex
+    .map((l, i) ->
+      val joint =
+        if i == 0 then ""
+        else if (l.middle.0 - found(i - 1).middle.0).abs < 0.001 then "+"
+        else " "
+      s"$joint${l.text}")
+    .mkString("")
+
+private picked(
+    notes: string,
+    picking: string,
+    bass: string = "",
+    options: string = "tab",
+) -> Vector[PictureOp] = musicIn(pickedScore(notes, picking, bass, options))
+
+private pickedScore(
+    notes: string,
+    picking: string,
+    bass: string = "",
+    options: string = "tab",
+) -> string =
+  val more = if options contains "time=" then options else s"time=none, $options"
+  s"\\score[bass={$bass}, picking={$picking}, $more]{$notes}"
+
+private val kinds = ["tab", "staff=true", "tab, staff=false"]
+
+@test("the letters stand in the middle under what begins, a pinch with its thinnest string on top, in any voice")
+pickAtMoments()
+  for options in kinds do
+    val drawn = picked("g4 b4 d'2 | g2 a2", "pa m pi | p p m", "g,2 d2 | g2 s4 d4", options)
+    assertEq(rowOf(drawn), "p+a m p+i p p m", options)
+  val drawn = picked("g4 b4 d'2", "pa m pi", "g,2 d2")
+  assertEq(rowOf(drawn), "p+a m p+i")
+  val numbers = letters(drawn).map(_.middle.0).distinct
+  val above = heads(drawn).sortBy(_.x).map(_.x + 3.0).distinct
+  assertEq(numbers.length, above.length)
+  for (a, b) in numbers.zip(above) do assertNear(a, b, 0.001)
+  // the melody goes on, and the bass begins by itself
+  assertEq(rowOf(picked("g1", "pi p", "g,2 d2")), "p+i p")
+
+@test("rests, time without a sign and a note that goes on have no entry, and _ is a moment without letters")
+pickNoEntry()
+  assertEq(rowOf(picked("r4 g4 s4 b4", "i m")), "i m")
+  assertEq(rowOf(picked("g4- g4 b4", "i m")), "i m")
+  // one note goes on and the other begins
+  assertEq(rowOf(picked("g4- g4 b4", "pi p i", "g,4 g,4 s4")), "p+i p i")
+  assertEq(rowOf(picked("g4 a4 b4", "i _ m")), "i m")
+  assertEq(warningsOf(pickedScore("g4 a4 b4", "i _ m")), [])
+  assertEq(letters(picked("g4 a4", "_ _")).length, 0)
+  // a bar in which nothing begins
+  assertEq(warningsOf(pickedScore("g1 | r1 | b1", "i | _ | m")), [])
+
+@test("one pitch in both voices has one letter, and one on two written strings has two, with a tab and without")
+pickOnePitch()
+  for options in kinds do
+    assertEq(warningsOf(pickedScore("g4 a4", "p i", "g4 s4", options)), [], options)
+    assertEq(warningsOf(pickedScore("3g4 a4", "p i", "g4 s4", options)), [], options)
+    assertEq(warningsOf(pickedScore("3g4 a4", "pi i", "4g4 s4", options)), [], options)
+
+@test("the bars begin again by themselves, and with || at the end they do not")
+pickAgain()
+  val notes = "g4 a4 | g4 a4 | g4 a4 ||"
+  assertEq(rowOf(picked(notes, "i m")), "i m i m i m")
+  assertEq(rowOf(picked(notes, "i m ||")), "i m")
+  assertEq(rowOf(picked(notes, "i m | a m ||")), "i m a m")
+  for given in ["i m", "i m |", "i m ||", "i m | a m ||", "i m | a m | i i"] do
+    assertEq(warningsOf(pickedScore(notes, given)), [], given)
+  // a || among the bars parts them
+  assertEq(rowOf(picked(notes, "i m || a m | i i")), "i m a m i i")
+  // a repeat within a bar ends none
+  assertEq(
+    rowOf(picked("|: g4 a4 :| g4 a4 |: g2 a2 :|", "i m", "", "time=2/4, tab")),
+    "i m i m i m",
+  )
+
+@test("after an upbeat the letters begin with the first whole bar, unless their own first bar fits the upbeat")
+pickUpbeat()
+  val notes = "d4 | g4 a4 b4 | g4 a4 b4 | g2 ||"
+  for time in ["3/4", "none"] do
+    val options = s"time=$time, tab"
+    said(given: string) -> Vector[string] = warningsOf(pickedScore(notes, given, "", options))
+    row(given: string) -> string = rowOf(picked(notes, given, "", options))
+    assertEq(row("i m a"), "i m a i m a i")
+    assertNear(
+      letters(picked(notes, "i m a", "", options))(0).middle.0,
+      heads(picked(notes, "i m a", "", options)).sortBy(_.x)(1).x + 3.0,
+      0.001,
+    )
+    assertEq(row("p | i m a"), "p i m a i m a i")
+    assertEq(row("p | i m a | a m i | c"), "p i m a a m i c")
+    assertEq(row("i m a ||"), "i m a")
+    assertEq(row("p | i m a ||"), "p i m a")
+    // the last bar lacks the upbeat, and what is over there is left out
+    for given in ["i m a", "p | i m a", "p | i m a | a m i | c", "i m a ||", "p | i m a ||"] do
+      assertEq(said(given), [], given)
+  // a pinch does not fit an upbeat of one note
+  val drawn = pickedScore("d4 | g2. | a2.", "pi | pm", "g,2. | a,2.", "time=3/4, tab")
+  assertEq(warningsOf(drawn), [])
+  assertEq(rowOf(musicIn(drawn)), "p+i p+m")
+
+@test("a pattern that begins again under a bar of rest, or under notes that stop, is no mistake")
+pickQuietBars()
+  assertEq(warningsOf(pickedScore("g4 a4 | r2 | g4 a4", "i m")), [])
+  assertEq(rowOf(picked("g4 a4 | r2 | g4 a4", "i m")), "i m i m")
+  assertEq(warningsOf(pickedScore("g4 a4 | g4", "i m")), [])
+
+@test("under a staff the letters are between the dynamics and the words, and under a tab beneath its last line")
+pickRows()
+  val words = "lyrics=one two, time=none"
+  for given in ["i m", "pi m"] do
+    val staff = picked("!p g2 b2", given, "g,1", words)
+    val row = letters(staff)
+    val word = labelsIn(staff).find(_.text == "one").get
+    val dynamic = stamped(staff, dynamicP)(0)
+    assert(row.map(l -> l.at.1 + l.box.ascent).max < dynamic.y - 2.0)
+    assert(row.map(l -> l.at.1 - l.box.descent).min > word.at.1 + word.box.ascent)
+  val both = picked("g2 b2", "pi m", "g,1", s"$words, tab")
+  val line = lineHeights(both).min
+  assert(letters(both).forall(l -> l.at.1 + l.box.ascent < line))
+  assert(labelsIn(both).find(_.text == "one").get.at.1 > line)
+
+@test("under a tab alone the letters are clear of the stems, and the dynamics and the words of the letters")
+pickUnderStems()
+  for bass in ["", "g,2> g,2;"] do
+    val given = if bass == "" then "i m a" else "pi m pa"
+    val drawn = picked("!f g4 b4 < d'2 =", given, bass, "tab, staff=false, lyrics=one two three")
+    val row = letters(drawn)
+    assert(row.map(l -> l.at.1 + l.box.ascent).max <= stems(drawn).map(_.2).min - 4.8 + 0.001)
+    val low = row.map(l -> l.at.1 - l.box.descent).min
+    val dynamic = stamped(drawn, dynamicF)(0)
+    assert(dynamic.y + 8.0 <= low - 4.8 + 0.001)
+    assert(hairpins(drawn).forall(s -> s.from.1 < low and s.to.1 < low))
+    assert(labelsIn(drawn).find(_.text == "one").get.at.1 < dynamic.y - 2.0)
+    if bass != "" then
+      assert(row.map(l -> l.at.1 + l.box.ascent).max < stamped(drawn, fermataBelow)(0).y - 2.0)
+
+@test("each line of a score has its letters, and one without letters has no room for them")
+pickLines()
+  for options in kinds do
+    source(more: string) -> string =
+      s"\\score[width=110, time=none, bass={g,2 g,2 | g,2 g,2 | g,2 g,2}, $options$more]{g2 a2 | b2 a2 | g2 a2 ||}"
+    val plain = scoreBoxes(source(""))
+    val once = scoreBoxes(source(", picking={pi pm ||}"))
+    val last = scoreBoxes(source(", picking={_ _ | _ _ | p_}".replace("p_", "pi _")))
+    assertEq(plain.length, 3)
+    assertEq(once.map(b -> rowOf(opsOf(b))), ["p+i p+m", "", ""], options)
+    assertEq(last.map(b -> rowOf(opsOf(b))), ["", "", "p+i"], options)
+    assertNear(once(1).ascent, plain(1).ascent, 0.001)
+    assertNear(once(2).ascent, plain(2).ascent, 0.001)
+    assertNear(last(0).ascent, plain(0).ascent, 0.001)
+    assert(once(0).ascent > plain(0).ascent + 0.001, options)
+    assertEq(opsOf(once(1)).toString, opsOf(plain(1)).toString)
+    // all letters are within the picture
+    for l in letters(opsOf(once(0))) do assert(l.at.1 - l.box.descent >= 0.0, options)
+
+@test("letters keep apart by three fifths of a space, and by more than the notes have without them")
+pickRoom()
+  val close = raw"\set musicnote {2}\set musicspacing {1}"
+  val source = raw"\score[tab, time=none, picking=m m m m]{[ c16 d16 e16 f16 ]}"
+  val large = raw"\addto\musicpickingstyle{\fontsize{60}}"
+  for before in [close, large, large + close] do
+    val found = letters(musicIn(before + source))
+    assertEq(found.length, 4)
+    for (a, b) in found.zip(found drop 1) do
+      assert(b.middle.0 - a.middle.0 >= (a.box.width + b.box.width) / 2.0 + 4.8 - 0.001, before)
+  // where there is room, the notes stay where they are
+  val (bare, drawn) = (
+    musicIn(raw"\score[time=none]{c4 d4 e4}"),
+    picked("c4 d4 e4", "p i m", "", "time=none"),
+  )
+  assertEq(steps(heads(bare).map(_.x)), steps(heads(drawn).map(_.x)))
+
+@test("under strums the letters are at the notes, and the strums stay even")
+pickStrums()
+  val drawn = picked("g2 b2 | a1", "i m | a", "", "tab, time=4/4, strums=d d d d")
+  assertEq(rowOf(drawn), "i m a")
+  for (l, h) in letters(drawn).zip(heads(drawn).sortBy(_.x).map(_.x + 3.0)) do
+    assertNear(l.middle.0, h, 0.001)
+
+@test("the letters are italic, go by the size of the staff, and have a style of their own")
+pickStyle()
+  val source = raw"\score[tab, time=none, picking=i]{g4}"
+  val plain = lookOf(scoreBoxes(source)(0), "i")
+  assertNear(plain.size, 2.4 * 8.0, 0.000001)
+  val larger = lookOf(scoreBoxes(raw"\set musicgap {16}" + source)(0), "i")
+  assertNear(larger.size, 2.4 * 16.0, 0.000001)
+  val own = lookOf(scoreBoxes(raw"\addto\musicpickingstyle{\fontsize{9}}" + source)(0), "i")
+  assertNear(own.size, 9.0, 0.000001)
+
+@test("what is no finger is an error, and so is a picking without letters")
+pickErrors()
+  for (given, said) in [
+    ("p x", "'x' is no finger; they are p, i, m, a and c, or _ for none"),
+    ("pai4", "'4' is no finger; they are p, i, m, a and c, or _ for none"),
+    ("P", "'P' is no finger; they are p, i, m, a and c, or _ for none"),
+    ("p_", "'_' is no finger; they are p, i, m, a and c, or _ for none"),
+    ("|", "there are no letters in the picking"),
+    ("||", "there are no letters in the picking"),
+  ] do
+    val failure = failureOf(pickedScore("g4 a4", given))
+    assert(failure contains s"\\score: $said", s"$given: $failure")
+
+@test("letters that do not fit are a warning, said once, and are set as far as they go")
+pickWarnings()
+  for (notes, bass, given, said) in [
+    (
+      "g4 a4 b4",
+      "",
+      "i m",
+      "bar 1 of the picking has 2 entries, and notes begin there at 3 moments",
+    ),
+    ("g2. ||", "", "i m", "bar 1 of the picking has 2 entries, and notes begin there at 1 moment"),
+    (
+      "g4 a4 b4 | g2. | a2. | a4 a a ||",
+      "",
+      "i m a",
+      "bar 1 of the picking has 3 entries, and in bar 2 notes begin at 1 moment",
+    ),
+    (
+      "g4 a b | a b g",
+      "",
+      "i m a | i",
+      "bar 2 of the picking has 1 entry, and notes begin there at 3 moments",
+    ),
+    (
+      "g2. | r2. | g2. ||",
+      "",
+      "i | m | a",
+      "bar 2 of the picking has 1 entry, and notes begin there at 0 moments",
+    ),
+    (
+      "d4 | g4 a b | g a b | g2",
+      "",
+      "i | p i m | p i | p",
+      "bar 2 of the picking has 2 entries, and notes begin there at 3 moments",
+    ),
+    ("g2. | a2. ||", "g,2. | g,2.", "i", "the picking 'i' is for 1 note, and there are 2"),
+    ("g2. ||", "", "pa", "the picking 'pa' is for 2 notes, and there is 1"),
+    (
+      "g2. | a2. | b2. ||",
+      "",
+      "i | m",
+      "the picking has 2 bars, and the notes have 3; it begins again, and the last time not all are used",
+    ),
+    (
+      "g2. | a2. ||",
+      "",
+      "i | m | a ||",
+      "the picking has 3 bars, and the notes have 2; what is over is left out",
+    ),
+    (
+      "g2. ||",
+      "",
+      "i | m",
+      "the picking has 2 bars, and the notes have 1; what is over is left out",
+    ),
+  ] do
+    val found = warningsOf(pickedScore(notes, given, bass, "tab, time=3/4"))
+    assertEq(found.length, 1, s"$given: $found")
+    assert(found(0) contains s"\\score: $said", s"$given: $found")
+  assertEq(rowOf(picked("g4 a4 b4", "i m")), "i m")
+  assertEq(rowOf(picked("g2. ||", "i m")), "i")
+
+@test(
+  "the first exercise and a hymn have the letters of the guitar course, with a staff and without"
+)
+pickPieces()
+  val upper = "r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/0:8 2/3:8 1/3:8 ]"
+  val hymn = "bass={g,2. | g,2. | c2. | g,2}, picking={i | pi m i | pm i | pi i | pi}, key=G"
+  val tune = "d4 | g2 ( [ b8 g8 ] ) | b2 a4 | g2 e4 | d2"
+  for staves in ["tab", "tab, staff=false"] do
+    val exercise =
+      s"\\score[$staves, time=4/4, bass={6/3:2 4/0:2 | 6/3:1}, picking={p i m a p i m a | pa}]{$upper | 1/3:1 ||}"
+    assertEq(warningsOf(exercise), [])
+    assertEq(rowOf(musicIn(exercise)), "p i m a p i m a p+a")
+    val lines =
+      s"\\score[$staves, time=3/4, $hymn]{$tune}\\par \\score[$staves, time=none, $hymn]{$tune}"
+    assertEq(warningsOf(lines), [])
+    for box in scoreBoxes(lines) do
+      assertEq(rowOf(opsOf(box)), "i p+i m i p+m i p+i i p+i")

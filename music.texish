@@ -16,6 +16,7 @@
 //     chordboxes       a box for each chord, which shows where the fingers go
 //     strums=…         a row of strums for the guitar, in a rhythm of its own
 //     bass=…           a second voice, the lowest, with its stems down
+//     picking=…        the letters of the picking hand, p i m a c, under it all
 //     tab              a tab staff under the staff, which shows the strings and the frets of the same notes
 //     staff=false      with tab: the tab alone, with the time and the rhythm of the notes
 //     tuning=…         the open strings, from the thickest to the thinnest, as they are written on the staff
@@ -105,6 +106,13 @@
 //
 // In each bar in which it has a note or a rest the stems of the notes go up and its own down, and curves and marks are over the notes and under
 // the bass. Chord names, dynamics and words belong to the notes, and they say which barline is printed.
+//
+// picking is a row of letters for the picking hand, p, i, m, a and c from the thumb to the little finger: one entry for each moment at which a
+// note begins, in the notes or in the bass. Notes that begin together have a letter each, from the thickest string to the thinnest, as in pa; _ is a
+// moment without letters. Rests, s and a note that goes on by a tie have no entry. The bars, parted by |, begin again as those of the strums do,
+// with the same rule for an upbeat; but a || at the end says that they do not, and the letters stand once:
+//
+//     \score[tab, key=G, time=4/4, picking={p i m a p i m a ||}]{[ 6/3:8 3/0:8 2/3:8 1/3:8 ] [ 4/0:8 3/0:8 2/3:8 1/3:8 ] | …}
 //
 // tab sets a tab staff under the staff, from the same notes, of both voices. The frets are worked out: an accidental that is not written goes by the
 // key and by those before it in the bar; the string is the one that is written, or that which has the note in the \chordshape
@@ -200,6 +208,13 @@
 \newcommand{\musicVoiceShort}[name, bars: value, of: value]{\musicSayAtVoice{\textbackslash{}score: the \name has \the{bars} \if {bars = 1}bar\else bars\fi, and the notes have \the{of}; the last \if {of - bars = 1}has\else\the{of - bars} have\fi{} none}}
 \newcommand{\musicVoiceLong}[name, bars: value, of: value]{\musicSayAtVoice{\textbackslash{}score: the \name has \the{bars} bars, and the notes have \the{of}; what is over is left out}}
 
+// The mistakes and the warnings of the letters of the picking hand. Bars have the numbers of the notes: the first whole bar is 1.
+\newcommand{\musicNoFinger}[c]{\error{\textbackslash{}score: '\c' is no finger; they are p, i, m, a and c, or _ for none}}
+\newcommand{\musicNoPicking}{\error{\textbackslash{}score: there are no letters in the picking}}
+\newcommand{\musicPickingWrong}[own: value, bar: value, has: value, want: value]{\musicSayAtPicking{\textbackslash{}score: bar \the{own} of the picking has \the{has} \if {has = 1}entry\else entries\fi, and \if {own = bar}notes begin there\else in bar \the{bar} notes begin\fi{} at \the{want} \if {want = 1}moment\else moments\fi}}
+\newcommand{\musicPinchWrong}[tok, has: value, want: value]{\musicSayAtPicking{\textbackslash{}score: the picking '\tok' is for \the{has} \if {has = 1}note\else notes\fi, and there \if {want = 1}is\else are\fi{} \the{want}}}
+\newcommand{\musicPickingUneven}[bars: value, of: value]{\musicSayAtPicking{\textbackslash{}score: the picking has \the{bars} \if {bars = 1}bar\else bars\fi, and the notes have \the{of}; \if {bars > of}what is over is left out\else it begins again, and the last time not all are used\fi}}
+
 // Everything below is code: the package sets no literal text of its own (syllables and chord names come from
 // the document), so its whitespace only separates and never adds space beside a score set inside a line.
 \codesyntax
@@ -262,6 +277,7 @@
 
 \newcommand{\musictabstyle}{\inplace\drawingstyle\sffamily\fontsize{\the{1.9 * musicgap}}}    // the frets in a tab
 \newcommand{\musiccapostyle}{\inplace\musiclyricstyle}                                         // the capo
+\newcommand{\musicpickingstyle}{\inplace\musiclyricstyle\itshape\fontsize{\the{2.4 * musicgap}}}  // the letters of the picking hand
 
 // c d e f g a b -> 0..6, the diatonic step of each pitch class within an octave.
 \set musicLetters {\map{c 0 d 1 e 2 f 3 g 4 a 5 b 6}}
@@ -347,13 +363,14 @@
 // list left to right. The bottom staff line sits at y = musicpad; a pitch's vertical position is half the
 // staff space per diatonic step above it. The font size fs is four staff spaces, so a SMuFL glyph's own
 // units (where the staff space is a quarter of the em) come out one staff space = musicgap points.
-\newcommand{\score}[lyrics=, key=C, time=C, clef=treble, width: value = "auto", scale: value = 1, chordboxes: switch = musicchordboxes, strums=, bass=, tab: switch = false, staff: switch = true, tuning=, capo=, notes]{{
+\newcommand{\score}[lyrics=, key=C, time=C, clef=treble, width: value = "auto", scale: value = 1, chordboxes: switch = musicchordboxes, strums=, bass=, picking=, tab: switch = false, staff: switch = true, tuning=, capo=, notes]{{
   \set msList {\seq{\notes}}
   // As words they stay as they are written; an item of a list that can be read as a number is one, and 4e4 would be 40000.
   \if {size(\words{\notes}) = size(msList)} \set msList {\words{\notes}} \fi
   // Says what is wrong with the bar that is counted, at its first note in the document.
   \newcommand{\musicSayAtBar}[words]{\warningat{\notes}{brFrom}{\words}}
   \newcommand{\musicSayAtStrum}[words]{\warningat{\strums}{stFrom}{\words}}
+  \newcommand{\musicSayAtPicking}[words]{\warningat{\picking}{pkFrom}{\words}}
   \if {not given(msList)} \musicNoNotes \fi
   \set msLyrText {\lyrics}
   \set msKeyGiven = {trim(cat("", key))}
@@ -474,7 +491,8 @@
   \global\set msLongRests {\map{}}
   \set msStrumList {\seq{\strums}}
   \set msBass {\bass}
-  \if {given(msStrumList) or given(msBass)} \musicBars \fi
+  \set msPickList {\words{\picking}}
+  \if {given(msStrumList) or given(msBass) or given(msPickList)} \musicBars \fi
   \if {given(msBass)} \musicVoice{bass}{\bass} \fi
   \set msSeveral = {size(msOthers) > 0}
   \if {msSeveral} \musicVoiceTimes \fi
@@ -490,6 +508,8 @@
   \musicMoments
   \musicPitches
   \if {msSeveral} \musicMeet \fi
+  \global\set pkAll {\seq{}}
+  \if {given(msPickList)} \musicPickingPlan \fi
   \if {msTab} \musicFrets \fi
   \musicColumns
   // A tab has no signs for the key.
@@ -543,45 +563,10 @@
     \set chRoom = {stRise + skHigh}
   \fi
   \if {msChordOn = 1} \set chRoom = {chRise + max(0.9 * msChordSize, msChordHigh + msNameOver)} \fi
-  //
-  // Below the staff: the dynamics, then the lyric line clear beneath them and the lowest note. With no dynamics the
-  // lane is the usual one and the lyrics keep their usual drop, unless a low note, its stem, its beam or a slur under it
-  // reaches down to them; the picture keeps the largest room any of them needs below the bottom line.
-  \set dyLane {-2.6}
-  \set dyRoom {0}
-  \if {msDynOn = 1} \set dyLane {\msDynLane} \fi
-  \if {msDynOn = 1} \set dyRoom = {(1.1 - dyLane) * g} \fi
-  \set lyDrop = {max(musiclyricdrop, (0.5 - msLow) * g + 0.8 * msLyrSize)}
-  \if {msDynOn = 1} \set lyDrop = {max(lyDrop, (1.4 - dyLane) * g + 0.8 * msLyrSize)} \fi
-  \set lyRoom {0}
-  \if {msLyr = 1} \set lyRoom = {lyDrop + max(0.6 * msLyrSize, msLyrDeep)} \fi
-  // The tab is under all of these: its first line is tbDrop below the staff, which is musictabdrop below the lowest ink of the
-  // staff, of its notes, of the dynamics and of the words. Its last is tbTall below that, and it has as much room under it as a
-  // staff has. The signs of the staff are not over numbers, and only have to be clear of the sign TAB.
-  \set tbDrop {0}
-  \set tbRoom {0}
-  \if {msTab and msStaff}
-    \set tbDrop = {max(musictabdrop - msLow * g, (0.5 - msHeadLow) * g + max(0, tsHigh - tbTall) / 2)}
-    \if {msDynOn = 1} \set tbDrop = {max(tbDrop, (0.9 - dyLane) * g + musictabdrop)} \fi
-    \if {msLyr = 1} \set tbDrop = {max(tbDrop, lyDrop + msLyrDeep + musictabdrop)} \fi
-    \set tbRoom = {tbDrop + tbTall + musicpad}
-  \fi
-  \set msBottom = {max(musicpad, lyRoom, dyRoom, tbRoom, (0.5 - min(msLow, msHeadLow)) * g)}
-  \set msTop = {msBottom + msStaffTall * g}
-  \set msMiddle = {msBottom + msStaffTall / 2 * g}
   \set cpRise {0}
   \set cpWide {0}
   \set cpRoom {0}
   \if {given(msCapo)} \musicCapoPlan \fi
-  \set msH = {msTop + max(musicpad, chRoom, cpRoom, (max(msHigh, msHeadHigh) - (msStaffTall - 0.5)) * g)}
-  // The first line of the tab and its last, string 1 and the thickest. Alone it is where the staff would be.
-  \set msTabTop = {\if {msStaff}\the{msBottom - tbDrop}\else\the{msTop}\fi}
-  \set msTabLow = {msTabTop - tbTall}
-  // The chord-name baseline, its rise above the top staff line, and the lyric baseline, its drop below the bottom one.
-  \set msChordY = {msTop + chRise}
-  \set msLyrY = {msBottom - lyDrop}
-  // The middle of the row of strums.
-  \set msStrumY = {msTop + stRise + skHigh / 2}
   //
   // The walk's running state. The spanning expression marks: a slur ( … )
   // records its first and last note, a tie its first note so the curve can be closed at the second, a hairpin
@@ -606,9 +591,6 @@
   \global\set msLyrHyPend {0}
   \global\set msLyrHeld {0}
   \global\set msDynI {0}
-  // The lane below the staff where dynamics and hairpins are drawn. Each dynamic or hairpin moves it to its own
-  // group's lane as the walk reaches it.
-  \global\set msUnder = {msBottom + dyLane * g}
   //
   // A score that fits on one line is one picture, set wherever the call stands, as wide as it naturally is. A
   // longer one ends the paragraph and stacks its systems on the page, each its own line, so a page break can fall
@@ -617,6 +599,70 @@
   \if {msSysN > 1} \par \fi
   \musicSystem{1}
 }}
+
+// The heights of a system that has `rows` rows of letters for the picking hand, 0 for none: how far over its foot the staff stands (msBottom), what is under
+// that, and how high the picture is (msH). Only the letters make the systems of a score different.
+//
+// Below the staff: the dynamics, then the lyric line clear beneath them and the lowest note. With no dynamics the
+// lane is the usual one and the lyrics keep their usual drop, unless a low note, its stem, its beam or a slur under it
+// reaches down to them; the picture keeps the largest room any of them needs below the bottom line.
+//
+// The letters are under the lowest staff: under a tab that has a staff over it they are the last; with one staff they are between the dynamics and the
+// words, and under a tab alone before the dynamics too, next to the stems. Their first row is as far from the lines as words are, or three fifths of a space clear of all ink over
+// it, if that is farther. pkDrop is how far its baseline is from the lowest line of that staff, and pkLow how low the letters go.
+\newcommand{\musicHeights}[rows: value]{
+  \keep\set dyLane {-2.6}
+  \set dyRoom {0}
+  \set pkInk = {0 - msLow * g}
+  \if {msTab and msStaff} \set pkInk = {tbTall + msFretHigh / 2}
+  \else \if {msDynOn = 1 and msStaff} \set pkInk = {max(pkInk, (0.9 - msDynLane) * g)} \fi \fi
+  \keep\set pkDrop {0}
+  \set pkLow {0}
+  \if {rows > 0}
+    \keep\set pkDrop = {max(musiclyricdrop + (\if {msTab and msStaff}\the{tbTall}\else 0\fi), pkInk + 0.6 * g + pkHigh)}
+    \set pkLow = {pkDrop + (rows - 1) * pkLead + pkDeep}
+  \fi
+  \keep\set pkUnder = {\if {msStaff or rows = 0}0\else\the{pkLow / g}\fi}
+  \if {msDynOn = 1} \keep\set dyLane = {musicLane(msDynLane)} \fi
+  \if {msDynOn = 1} \set dyRoom = {(1.1 - dyLane) * g} \fi
+  \set lyDrop = {max(musiclyricdrop, (0.5 - msLow) * g + 0.8 * msLyrSize)}
+  \if {msDynOn = 1} \set lyDrop = {max(lyDrop, (1.4 - dyLane) * g + 0.8 * msLyrSize)} \fi
+  \if {rows > 0 and not (msTab and msStaff)} \set lyDrop = {max(lyDrop, pkLow + 0.5 * g + 0.8 * msLyrSize)} \fi
+  \set lyRoom {0}
+  \if {msLyr = 1} \set lyRoom = {lyDrop + max(0.6 * msLyrSize, msLyrDeep)} \fi
+  // The tab is under all of these: its first line is tbDrop below the staff, which is musictabdrop below the lowest ink of the
+  // staff, of its notes, of the dynamics and of the words. Its last is tbTall below that, and it has as much room under it as a
+  // staff has. The signs of the staff are not over numbers, and only have to be clear of the sign TAB.
+  \set tbDrop {0}
+  \set tbRoom {0}
+  \if {msTab and msStaff}
+    \set tbDrop = {max(musictabdrop - msLow * g, (0.5 - msHeadLow) * g + max(0, tsHigh - tbTall) / 2)}
+    \if {msDynOn = 1} \set tbDrop = {max(tbDrop, (0.9 - dyLane) * g + musictabdrop)} \fi
+    \if {msLyr = 1} \set tbDrop = {max(tbDrop, lyDrop + msLyrDeep + musictabdrop)} \fi
+    \set tbRoom = {tbDrop + tbTall + musicpad}
+  \fi
+  // Under the letters there is as much room as under words.
+  \set pkRoom = {\if {rows > 0}\the{tbDrop + pkLow - pkDeep + max(0.6 * pkSize, pkDeep)}\else 0\fi}
+  \keep\set msBottom = {max(musicpad, lyRoom, dyRoom, tbRoom, pkRoom, (0.5 - min(msLow, msHeadLow)) * g)}
+  \keep\set msTop = {msBottom + msStaffTall * g}
+  \keep\set msMiddle = {msBottom + msStaffTall / 2 * g}
+  \keep\set msH = {msTop + max(musicpad, chRoom, cpRoom, (max(msHigh, msHeadHigh) - (msStaffTall - 0.5)) * g)}
+  // The first line of the tab and its last, string 1 and the thickest. Alone it is where the staff would be.
+  \keep\set msTabTop = {\if {msStaff}\the{msBottom - tbDrop}\else\the{msTop}\fi}
+  \keep\set msTabLow = {msTabTop - tbTall}
+  // The chord-name baseline, its rise above the top staff line, and the lyric baseline, its drop below the bottom one.
+  \keep\set msChordY = {msTop + chRise}
+  \keep\set msLyrY = {msBottom - lyDrop}
+  \keep\set msPickY = {msBottom - tbDrop - pkDrop}
+  // The middle of the row of strums.
+  \keep\set msStrumY = {msTop + stRise + skHigh / 2}
+  // The lane below the staff where dynamics and hairpins are drawn. Each dynamic or hairpin moves it to its own
+  // group's lane as the walk reaches it.
+  \global\set msUnder = {msBottom + dyLane * g}}
+
+// Where a lane for dynamics goes, which is `lane` where there are no letters: under those of a tab alone, which go pkUnder below it, it is at least as far
+// from them as it would be from a note.
+\newcommand{\musicLane}[lane: value]{\the{\if {pkUnder > 0}\the{min(lane, 0 - pkUnder - msDynTop - 0.6)}\else\the{lane}\fi}}
 
 // One line of a score as a box, with its scale. It is centred by what is around it, as a word is.
 \newcommand{\musicBox}[body]{
@@ -806,6 +852,8 @@
   \set syCut = {k < msSysN}
   \set syLead = {msSysLead[k]}
   \set msStaffEnd = {syLead - msTokX[syS] + msSysStop[k]}
+  \set syLetters {\musicPickingOf{k}}
+  \musicHeights{musicPickingRows(syLetters)}
   // A score of one line keeps a hair of room past its furthest ink; one that is to fill a width is exactly as wide as its
   // staff.
   \set syW {\msStaffEnd}
@@ -852,6 +900,7 @@
       \musicCurvesTake{1}
     \fi
     \if {skN > 0} \musicStrumsDraw{\lead} \fi
+    \musicPickingDraw{\lead}
   }}
 
 // Another voice in a system, from its token at the place from[1] to that at from[2]. Its slurs and ties go on from line to line by themselves.
@@ -2429,6 +2478,171 @@
     \levelwords{x}{msStrumY}{\color{\msInk}\musicbassstyle}{\what}
   \fi}
 
+// ---- The letters of the picking hand ---------------------------------------------
+// picking: is a row of letters under the lowest staff. An entry is the letters of what begins at one moment, in any voice, from the thickest string to the
+// thinnest, or _ for none. The bars, parted by |, are a pattern that begins again as often as the notes have bars, unless || is the last of them.
+//
+// pkBars has the bars as they were written, and pkMoments what begins in each bar of the notes. pkAll has an entry for each letter or pinch that is set:
+// col, its column; at, the place of the first token in that; half, how far the middle of it is from there; and letters. It is made before the strings are chosen, so that
+// the same letters go with a tab and without.
+\newcommand{\musicPickingPlan}{
+  \musicPickingSizes
+  \musicPickingRead
+  \musicPickingMoments
+  \musicPickingPlace}
+
+// How wide each letter is, into pkWide; how high and how deep the letters are, pkHigh and pkDeep; the size of their type, pkSize; and how far the baselines of a pinch are
+// from one another, pkLead: so far that any letter is three tenths of a space clear of the thumb or of the highest letter under it, whichever needs more.
+\newcommand{\musicPickingSizes}{
+  {\inplace\musicpickingstyle\global\set pkSize = {1em / 1pt}}
+  \global\set pkWide {\map{}}
+  \global\set pkHigh {0}
+  \global\set pkDeep {0}
+  \for\c{\musicFingers}{
+    \setbox msPickBox \hbox{\musicWords{\musicpickingstyle}{\c}}
+    \global\mapset pkWide {\c} {\the{wd("msPickBox") / 1pt}}
+    \global\set pkHigh = {max(pkHigh, ht("msPickBox") / 1pt)}
+    \global\set pkDeep = {max(pkDeep, dp("msPickBox") / 1pt)}
+    \if {c = "p"} \set thumb = {ht("msPickBox") / 1pt} \fi}
+  \global\set pkLead = {max(pkHigh, pkDeep + thumb) + 0.3 * g}}
+
+\set musicFingers {\seq{p i m a c}}
+
+\newcommand{\musicPickingRead}{
+  \global\set pkBars {\seq{}}
+  \set bar {\seq{}}
+  \set at {0}
+  \for\t{\msPickList}{
+    \set at = {at + 1}
+    \if {t in musicBarlines}
+      \if {size(bar) > 0} \global\set pkBars = {append(pkBars, bar)} \fi
+      \set bar {\seq{}}
+    \else
+      \set letters {\seq{}}
+      \if {t != "_"}
+        \set letters {\characters{\t}}
+        \for\c{\letters}{\if {c not in musicFingers} \musicNoFinger{\c} \fi}
+      \fi
+      \set bar = {append(bar, \map{at {\at} tok {\t} letters {\letters}})}
+    \fi}
+  \if {size(bar) > 0} \global\set pkBars = {append(pkBars, bar)} \fi
+  \if {size(pkBars) = 0} \musicNoPicking \fi
+  \global\set pkOnce = {last(msPickList) = "||"}}
+
+// The moments of each bar at which notes begin, as {column token count}. One that goes on by a tie does not begin. Notes of one pitch are one, as they are one number
+// in a tab, unless they are written on two strings.
+\newcommand{\musicPickingMoments}{
+  \global\set pkMoments {\seq{}}
+  \for\b{\msBarLens}{\global\set pkMoments = {append(pkMoments, \seq{})}}
+  \set bar {1}
+  \for\j{\range{1}{\coN}}{
+    \set written {\seq{}}
+    \set others {\seq{}}
+    \for\t{\the{coToks[j]}}{
+      \for\one{\the{msHeadsOf[t]}}{
+        \if {one.tied = 0}
+          \if {one.string = "none"} \set others = {append(others, one)}
+          \else \if {size(\filter\w{\written}{w.pitch = one.pitch and w.string = one.string}) = 0} \set written = {append(written, one)} \fi \fi
+        \fi}}
+    \set pitches {\transform\w{\written}{w.pitch}}
+    \for\one{\others}{\if {one.pitch not in pitches} \set pitches = {append(pitches, one.pitch)} \fi}
+    \if {size(pitches) > 0}
+      \while {bar < size(msBarLens) and coAt[j] > msBarFrom[min(bar, size(msBarLens) - 1) + 1] - 0.0001}{\set bar = {bar + 1}}
+      \global\set pkMoments = {put(pkMoments, bar, append(pkMoments[bar], \seq{\j \the{coToks[j][1]} \the{size(pitches)}}))}
+    \fi}}
+
+// Puts the letters on the moments, bar by bar. The first bar of them is that of an upbeat if others follow it and it fits that; else they begin with the first
+// whole bar.
+\newcommand{\musicPickingPlace}{
+  \set pkBad {\seq{}}
+  \set own {0}
+  \if {msBarUp = 1 and size(pkBars) > 1}\if {musicPickingFits(1)} \set own {1} \fi\fi
+  \set count = {size(pkBars) - own}
+  \set whole = {size(msBarLens) - msBarUp}
+  \if {own = 1} \musicPickingBar{1}{1} \fi
+  \if {count > whole or not pkOnce and whole % count != 0}
+    \set pkFrom = {\if {count > whole}\the{pkBars[own + whole + 1][1].at}\else\the{last(pkBars)[1].at}\fi}
+    \musicPickingUneven{count}{whole}
+  \fi
+  \set last = {\if {pkOnce}\the{min(count, whole)}\else\the{whole}\fi}
+  \if {last > 0}\for\n{\range{1}{\last}}{\musicPickingBar{n + msBarUp}{own + 1 + (n - 1) % count}}\fi}
+
+// Whether the first bar of the letters has an entry for each moment of the first bar of the notes, and a letter for each note.
+\newcommand{\musicPickingFits}[bar: value]{
+  \set entries = {pkBars[bar]}
+  \set moments = {pkMoments[bar]}
+  \set fits = {size(entries) = size(moments)}
+  \if {fits}
+    \for\k{\range{1}{\size{\entries}}}{
+      \if {size(entries[k].letters) not in \seq{0 \the{moments[k][3]}}} \set fits {false} \fi}
+  \fi
+  \the{fits}}
+
+// The bar `from` of the letters under the bar `bar` of the notes. What does not fit is said once. A bar that begins again is no mistake under a bar in which no note begins, nor where the
+// last bar lacks the length of the upbeat or is not full: what is over is then left out. A bar of _ alone is for a bar in which no note begins.
+\newcommand{\musicPickingBar}[bar: value, from: value]{
+  \set entries = {pkBars[from]}
+  \set moments = {pkMoments[bar]}
+  \set has = {size(entries)}
+  \set want = {size(moments)}
+  \set again = {bar - msBarUp > count}
+  \set short = {bar = size(msBarLens) and (msBarUp = 1 and bar > 2 or msBarShut[bar] = 0)}
+  \set good = {has = want or again and (want = 0 or short and has > want)}
+  \if {want = 0 and size(\filter\e{\entries}{size(e.letters) > 0}) = 0} \set good {true} \fi
+  \if {not good and from not in pkBad}
+    \set pkFrom = {entries[1].at}
+    \musicPickingWrong{from - own}{bar - msBarUp}{has}{want}
+    \keep\set pkBad = {append(pkBad, from)}
+  \fi
+  \if {min(has, want) > 0}\for\k{\range{1}{\the{min(has, want)}}}{
+    \set entry = {entries[k]}
+    \set moment = {moments[k]}
+    \if {size(entry.letters) > 0}
+      // The places of these in the list are over 0, and those of the bars that do not fit are kept beside them as less than 0.
+      \if {good and size(entry.letters) != moment[3] and 0 - entry.at not in pkBad}
+        \set pkFrom = {entry.at}
+        \musicPinchWrong{\the{entry.tok}}{size(entry.letters)}{moment[3]}
+        \keep\set pkBad = {append(pkBad, 0 - entry.at)}
+      \fi
+      \musicPickingPut{moment[1]}{moment[2]}{\the{entry.letters}}
+    \fi}\fi}
+
+// The letters of one moment. They are in the middle under the head, three fifths of a space from those before, and end before the barline.
+\newcommand{\musicPickingPut}[col: value, at: value, letters]{
+  \set half = {musicHalf(at)}
+  \set wide = {maximum(\transform\c{\letters}{pkWide[c]}) / 2}
+  \set spI {\at}
+  \if {size(pkAll) > 0}
+    \set had = {last(pkAll)}
+    \musicNeed{had.at}{had.half + had.wide + 0.6 * g + wide - half}{0}
+  \fi
+  \musicSpaceInk{half + wide - musicAside(at)}
+  \set after = {col + 1}
+  \while {after < coN and coNote[min(after, coN)] > 0}{\set after = {after + 1}}
+  \set spI = {\if {coTok[after] > size(msList)}0\else\the{coTok[after]}\fi}
+  \musicNeed{at}{half + wide}{0}
+  \global\set pkAll = {append(pkAll, \map{col {\col} at {\at} half {\half} wide {\wide} letters {\letters}})}}
+
+// Those of the system k.
+\newcommand{\musicPickingOf}[k: value]{
+  \set first = {msColOf[msSysStart[k]]}
+  \set end = {musicSystemEnd(k)}
+  \filter\e{\pkAll}{first <= e.col <= end}}
+
+// How many rows they need.
+\newcommand{\musicPickingRows}[all]{
+  \set rows {0}
+  \for\e{\all}{\set rows = {max(rows, size(e.letters))}}
+  \the{rows}}
+
+// Draws them under a system, whose first note is at lead. Those of a pinch are over one another, the thinnest string in the first row.
+\newcommand{\musicPickingDraw}[lead: value]{
+  \for\e{\syLetters}{
+    \set x = {lead + coX[e.col] - msTokX[syS] + e.half}
+    \for\c{\the{e.letters}}{
+      \set y = {msPickY - (size(e.letters) - forloop.index) * pkLead}
+      \at[anchor=baseline]{(x - pkWide[c] / 2, y)}{\musicWords{\musicpickingstyle}{\c}}}}}
+
 // ---- The stems and the beams ----------------------------------------------------
 // The second pass decides for every note which way its stem goes (msUpOf, 1 for up) and where it ends (msTipOf, in staff
 // spaces from the bottom line), and for every beam, by the place of its `]`, the bars it is drawn with (msBarsOf). A note
@@ -2648,6 +2862,8 @@
   \global\set msDynOn {0}
   \global\set msDynLane {-2.6}
   \global\set msDynLanes {\seq{}}
+  // The highest mark in any of the lanes, over its baseline.
+  \global\set msDynTop {1.1}
   \global\set msDynTokGrp {\seq{}}
   \global\set spGrpN {0}
   \global\set spGrpOpen {0}
@@ -3202,6 +3418,7 @@
 // The marks over this note keep three-fifths of a staff space clear of its lowest ink.
 \newcommand{\musicDynLower}{
   \global\set spGrpLane = {min(spGrpLane, spLow - spItemTop - 0.6)}
+  \global\set msDynTop = {max(msDynTop, spItemTop)}
   \global\set spSpan = {max(0, spSpan - 1)}
   \if {spSpan = 0} \global\set spItemTop {1.1} \fi
   \global\set spSince {0}}
@@ -3232,7 +3449,7 @@
 // In the drawing walk: a dynamic or hairpin token moves msUnder to its group's lane.
 \newcommand{\musicDynLaneNext}{
   \global\set msDynI = {msDynI + 1}
-  \keep\set msUnder = {msBottom + msDynLanes[msDynTokGrp[msDynI]] * g}}
+  \keep\set msUnder = {msBottom + musicLane(msDynLanes[msDynTokGrp[msDynI]]) * g}}
 
 // The syllable of the sung note spJ, which keeps clear of the last one, with room for a hyphen where the two are one word, and
 // for the shortest line (musicLyricExtend) after a word that is held.
