@@ -506,7 +506,7 @@ Each piece is a step that is tested by itself. The sizes are lines, estimated by
 | 6 | The third voice | `inner` | 100 | 120 |
 | 7 | The letters | `picking` | 120 | 100 |
 
-All of them are released together, as 1.4.0. After 5 the test pieces 1 and 2 are complete but for the letters,
+Pieces 4 and 6 are released as 1.5.0, and the others as 1.4.0. After 5 the test pieces 1 and 2 are complete but for the letters,
 after 6 also the third. Piece 5 does not need 4, and may come before it. It is the one with risk, as it changes how columns are found. So in it
 `musicMoments` comes first, with the strums moved over to it, and all tests and pages as before; the voices come after that, and are a list
 of any number from the start, so that 6 is small.
@@ -524,7 +524,7 @@ Nothing was found lacking. The glyphs, lists, maps, switches, and warnings with 
 
 ## Settled
 
-The three choices that were open are decided as they were recommended, and all pieces are one release, 1.4.0:
+The three choices that were open are decided as they were recommended:
 
 1. **A half note in tab alone** has a stem of half the length. It has to be seen as shorter at a glance, beside whole stems and at reading
    distance. If the rendering does not show that, the length is changed, not the sign.
