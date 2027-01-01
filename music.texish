@@ -19,6 +19,7 @@
 //     picking=…        the letters of the picking hand, p i m a c, under it all
 //     tab              a tab staff under the staff, which shows the strings and the frets of the same notes
 //     staff=false      with tab: the tab alone, with the time and the rhythm of the notes
+//     tabnotes=…       a tab under the staff with notes of its own, as what a guitar picks while the notes are sung
 //     tuning=…         the open strings, from the thickest to the thinnest, as they are written on the staff
 //     capo=3           the fret of the capo, printed over the start
 //
@@ -109,6 +110,11 @@
 // In each bar in which it has a note or a rest the stems of the notes go up and its own down, and curves and marks are over the notes and under
 // the bass. Chord names, dynamics and words belong to the notes, and they say which barline is printed.
 //
+// tabnotes is another part, for the tab under the staff alone. It is written as bass is, in bars that go under those of the notes, and has its rhythm at the tab; bass and
+// picking go with it, and the staff has the notes of the score and nothing else:
+//
+//     \score[lyrics={When I sur --}, tabnotes={r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/0:8 2/3:8 1/3:8 ]}, bass={6/3:2 4/0:2}, picking=p i m a p i m a]{"G" g2 g4 a4}
+//
 // picking is a row of letters for the picking hand, p, i, m, a and c from the thumb to the little finger: one entry for each moment at which a
 // note begins, in the notes or in the bass. Notes that begin together have a letter each, from the thickest string to the thinnest, as in pa; _ is a
 // moment without letters. Rests, s and a note that goes on by a tie have no entry. The bars, parted by |, begin again as those of the strums do,
@@ -152,6 +158,7 @@
 \newcommand{\musicUnderAll}[tok]{\error{\textbackslash{}score: the note '\tok' is lower than every string of the tuning}}
 \newcommand{\musicNoTuning}[tok]{\error{\textbackslash{}score: '\tok' in the tuning is no note; the strings are named from the thickest to the thinnest, as e, a, d g b e'}}
 \newcommand{\musicNoStaves}{\error{\textbackslash{}score: there is neither a staff nor a tab: write tab too, for tab alone}}
+\newcommand{\musicNoApart}{\error{\textbackslash{}score: with staff=false there is no staff for the notes, and tabnotes are for a tab under one; for tab alone write what the tab has as the notes of the score: \textbackslash{}score[tab, staff=false]\{…\}}}
 \newcommand{\musicNoCapo}{\error{\textbackslash{}score: capo is the number of a fret, not \msCapo}}
 
 // What is printed for the capo.
@@ -374,7 +381,7 @@
 // list left to right. The bottom staff line sits at y = musicpad; a pitch's vertical position is half the
 // staff space per diatonic step above it. The font size fs is four staff spaces, so a SMuFL glyph's own
 // units (where the staff space is a quarter of the em) come out one staff space = musicgap points.
-\newcommand{\score}[lyrics=, key=C, time=C, clef=treble, width: value = "auto", scale: value = 1, chordboxes: switch = musicchordboxes, strums=, bass=, picking=, tab: switch = false, staff: switch = true, tuning=, capo=, notes]{{
+\newcommand{\score}[lyrics=, key=C, time=C, clef=treble, width: value = "auto", scale: value = 1, chordboxes: switch = musicchordboxes, strums=, bass=, picking=, tab: switch = false, tabnotes=, staff: switch = true, tuning=, capo=, notes]{{
   \set msList {\seq{\notes}}
   // As words they stay as they are written; an item of a list that can be read as a number is one, and 4e4 would be 40000.
   \if {size(\words{\notes}) = size(msList)} \set msList {\words{\notes}} \fi
@@ -397,6 +404,13 @@
   \if {msBoxes and musicChordsLoaded = 0} \musicNoChords{score} \fi
   \set msTab = {tab}
   \set msStaff = {staff}
+  // A tab with notes of its own, tabnotes, stands under a staff that has those of the score.
+  \set msOwnNotes {\tabnotes}
+  \set msApart = {given(msOwnNotes)}
+  \if {msApart}
+    \if {not msStaff} \musicNoApart \fi
+    \set msTab {true}
+  \fi
   \if {not msStaff and not msTab} \musicNoStaves \fi
   \set msTuning {\tuning}
   \if {not given(msTuning)} \set msTuning {\musictuning} \fi
@@ -490,7 +504,10 @@
     \set tsX = {0.9 * g + (\glyphwidth{\musicfont}{\fs}{\msClefCp} - tsWide) / 2}
   \fi
   \set tbTall = {(size(msOpen) - 1) * musictabgap}
-  \if {not msStaff} \set msStaffTall = {tbTall / g} \fi
+  \set tbSpaces = {tbTall / g}
+  \if {not msStaff} \set msStaffTall {\tbSpaces} \fi
+  // Barlines go through from the staff to the tab, but not where words stand between them, nor where each has its own player.
+  \set msThrough = {msTab and msStaff and msLyr = 0 and not msApart}
   \musicSignPlan
   \musicSpacePlan
   // The other voices, each after the one before it in the same lists. What follows holds for them all, by the places of their notes.
@@ -504,8 +521,13 @@
   \set msStrumList {\seq{\strums}}
   \set msBass {\bass}
   \set msPickList {\words{\picking}}
-  \if {given(msStrumList) or given(msBass) or given(msPickList)} \musicBars \fi
-  \if {given(msBass)} \musicVoice{bass}{\bass} \fi
+  \if {given(msStrumList) or given(msBass) or given(msPickList) or msApart} \musicBars \fi
+  \if {msApart}
+    // The bass goes with the notes of the tab.
+    {\set msStaff {false}
+      \musicVoice{tab}{\tabnotes}
+      \if {given(msBass)} \musicVoice{bass}{\bass} \fi}
+  \else \if {given(msBass)} \musicVoice{bass}{\bass} \fi \fi
   \set msSeveral = {size(msOthers) > 0}
   \if {msSeveral} \musicVoiceTimes \fi
   \global\set msAsideOf {\map{}}
@@ -519,11 +541,18 @@
   \global\set skEvents {\seq{}}
   \if {given(msStrumList)} \musicStrumPlan \fi
   \musicMoments
-  \musicPitches
-  \if {msSeveral or msPinches} \musicMeet \fi
+  \set coAll {\coToks}
   \global\set pkAll {\seq{}}
-  \if {given(msPickList)} \musicPickingPlan \fi
-  \if {msTab} \musicFrets \fi
+  \if {msApart}
+    \musicApart
+    \musicOnStaff{\musicPitches \if {msPinches} \musicMeet \fi}
+    \musicOnTab{\musicPitches \if {given(msPickList)} \musicPickingPlan \fi \musicFrets}
+  \else
+    \musicPitches
+    \if {msSeveral or msPinches} \musicMeet \fi
+    \if {given(msPickList)} \musicPickingPlan \fi
+    \if {msTab} \musicFrets \fi
+  \fi
   \musicColumns
   // A tab has no signs for the key.
   \set msKeyN = {\if {msStaff}\the{abs(msKeyCount)}\else 0\fi}
@@ -627,7 +656,7 @@
   \keep\set dyLane {-2.6}
   \set dyRoom {0}
   \set pkInk = {0 - msLow * g}
-  \if {msTab and msStaff} \set pkInk = {tbTall + msFretHigh / 2}
+  \if {msTab and msStaff} \set pkInk = {tbTall + (\if {msApart}\the{0 - tbLow * g}\else\the{msFretHigh / 2}\fi)}
   \else \if {msDynOn = 1 and msStaff} \set pkInk = {max(pkInk, (0.9 - msDynLane) * g)} \fi \fi
   \keep\set pkDrop {0}
   \set pkLow {0}
@@ -649,10 +678,14 @@
   \set tbDrop {0}
   \set tbRoom {0}
   \if {msTab and msStaff}
-    \set tbDrop = {max(musictabdrop - msLow * g, (0.5 - msHeadLow) * g + max(0, tsHigh - tbTall) / 2)}
-    \if {msDynOn = 1} \set tbDrop = {max(tbDrop, (0.9 - dyLane) * g + musictabdrop)} \fi
-    \if {msLyr = 1} \set tbDrop = {max(tbDrop, lyDrop + msLyrDeep + musictabdrop)} \fi
+    \set tbClear {\musictabdrop}
+    // What a tab with notes of its own has over its lines, as the stems over two voices, is as far from the staff as its lines are elsewhere.
+    \if {msApart} \set tbClear = {musictabdrop + (tbHigh - tbSpaces) * g} \fi
+    \set tbDrop = {max(tbClear - msLow * g, (0.5 - msHeadLow) * g + max(0, tsHigh - tbTall) / 2)}
+    \if {msDynOn = 1} \set tbDrop = {max(tbDrop, (0.9 - dyLane) * g + tbClear)} \fi
+    \if {msLyr = 1} \set tbDrop = {max(tbDrop, lyDrop + msLyrDeep + tbClear)} \fi
     \set tbRoom = {tbDrop + tbTall + musicpad}
+    \if {msApart} \set tbRoom = {max(tbRoom, tbDrop + tbTall + (0.5 - tbLow) * g)} \fi
   \fi
   // Under the letters there is as much room as under words.
   \set pkRoom = {\if {rows > 0}\the{tbDrop + pkLow - pkDeep + max(0.6 * pkSize, pkDeep)}\else 0\fi}
@@ -888,7 +921,10 @@
 \newcommand{\musicSystemPicture}[k: value, lead]{
   \picture[width=\syW, height=\msH]{
     \if {msStaff} \musicStaffLines \musicClef \fi
-    \if {msTab} \musicTabDraw{k}{\lead} \fi
+    \if {msTab}
+      \if {msApart} \musicOnTab{\musicTabDraw{k}{\lead}} \else \musicTabDraw{k}{\lead} \fi
+      \if {msStaff} \musicTabJoin \fi
+    \fi
     \if {k = 1 and given(msCapo)} \musicCapoDraw \fi
     \musicKeySig
     \if {k = 1} \musicTimeSig \fi
@@ -909,12 +945,20 @@
     \if {k < msSysN} \musicSystemClose \else \musicLyricExtend \fi
     \if {msSeveral}
       \musicCurvesKeep{1}
-      \for\n{\range{1}{\size{\msOthers}}}{\musicVoiceDraw{n}{\the{msVoiceSys[k][n]}}}
+      \if {msApart} \musicOnTab{\musicVoicesDraw{k}} \else \musicVoicesDraw{k} \fi
       \musicCurvesTake{1}
     \fi
     \if {skN > 0} \musicStrumsDraw{\lead} \fi
     \musicPickingDraw{\lead}
   }}
+
+// The other voices of the system k. What is measured from the staff goes by the lines that they are on.
+\newcommand{\musicVoicesDraw}[k: value]{
+  \if {msApart}
+    \set msBottom {\msTabLow}
+    \set msTop {\msTabTop}
+  \fi
+  \for\n{\range{1}{\size{\msOthers}}}{\musicVoiceDraw{n}{\the{msVoiceSys[k][n]}}}}
 
 // Another voice in a system, from its token at the place from[1] to that at from[2]. Its slurs and ties go on from line to line by themselves.
 \newcommand{\musicVoiceDraw}[n: value, from: value]{
@@ -1009,12 +1053,17 @@
 // it. Several barline kinds are written as their own tokens: `|` plain, `||` double, `|.` final, `|:` and `:|` the
 // start and end of a repeat. What is printed for them, musicSignPlan has found.
 \newcommand{\musicWalk}[items]{
-  \if {given(items)}
-    \set tok {\head{\items}}
+  \for\tok{\items}{
     // msTokI is this token's place in the list, by which the plan has where it stands.
     \global\set msTokI = {msTokI + 1}
     \set msX = {syLead + msTokX[msTokI] - msTokX[syS]}
-    \if {tok != "["}\if {tok = "]"}
+    \if {msDurOf[msTokI] > 0}
+      \musicNote{\tok}
+      // A sung note takes its syllable (a rest takes none, and ends one that is held), and a note or rest the chord
+      // name waiting for it.
+      \if {msLyr = 1 and msVoice = 1}\if {msLetter in "rs"}\musicLyricExtend\else\musicLyricNote \fi\fi
+      \if {msVoice = 1 and msChordPend != "-"}\musicChordDraw \fi
+    \else \if {tok = "]"}
       \musicBeamDraw
     \else \if {tok = "("}
       \musicSlurPlan{\msTokI}
@@ -1046,15 +1095,7 @@
     \else \if {tok in musicBarlines}
       // Only the notes say which barline is printed.
       \if {msVoice = 1}\musicBarSign{\if {syCut and msTokI = syE}\the{msSignEnd[msTokI]}\else\the{msSignOf[msTokI]}\fi}\fi
-    \else
-      \musicNote{\tok}
-      // A sung note takes its syllable (a rest takes none, and ends one that is held), and a note or rest the chord
-      // name waiting for it.
-      \if {msLyr = 1 and msVoice = 1}\if {msLetter in "rs"}\musicLyricExtend\else\musicLyricNote \fi\fi
-      \if {msVoice = 1 and msChordPend != "-"}\musicChordDraw \fi
-    \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi
-    \musicWalk{\tail{\items}}
-  \fi}
+    \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi}}
 
 // ---- Lyrics --------------------------------------------------------------------
 // Measure the lyric line before the score is drawn. Three parallel lists hold one entry per syllable — its text
@@ -1389,8 +1430,7 @@
 \newcommand{\musicSpaceInk}[by: value]{\global\set msInks {\append{\msInks}{\seq{\spI \by}}}}
 
 \newcommand{\musicSpaceWalk}[items]{
-  \if {given(items)}
-    \set st {\head{\items}}
+  \for\st{\items}{
     // For a barline, where a line may end, how far its rules reach (0 for every other token), and how far from it the next
     // note is at least.
     \global\set spReach {0}
@@ -1409,9 +1449,7 @@
       \musicSpaceMark{\st}
     \fi \fi
     \global\set msTokMin {\append{\msTokMin}{\spMin}}
-    \global\set msTokReach {\append{\msTokReach}{\spReach}}
-    \musicSpaceWalk{\tail{\items}}
-  \fi}
+    \global\set msTokReach {\append{\msTokReach}{\spReach}}}}
 
 // A new place in the lists.
 \newcommand{\musicSpaceNew}{
@@ -1790,7 +1828,8 @@
     \global\set coIdeal = {append(coIdeal, ideal)}
     \global\set coMin = {append(coMin, least)}
     \global\set coLess = {append(coLess, 0)}}
-  \musicHeadNeeds
+  // The heads of two parts are not in the way of one another.
+  \if {msApart} \musicOnTab{\musicHeadNeeds} \musicOnStaff{\musicHeadNeeds} \else \musicHeadNeeds \fi
   \for\need{\msNeeds}{
     \set to {\coN}
     \if {need[1] > 0} \set to = {msColOf[need[1]]} \fi
@@ -2018,7 +2057,7 @@
     \set vcFrom = {bars[max(count, 0) + 1][1]}
     \musicVoiceLong{\name}{size(bars) - own}{size(msBarLens) - msBarUp}
   \fi
-  \if {name = "bass" and count < size(msBarLens) - before}
+  \if {count < size(msBarLens) - before}
     \set vcFrom = {last(bars)[1]}
     \musicVoiceShort{\name}{count - own}{size(msBarLens) - msBarUp}
   \fi
@@ -2071,16 +2110,21 @@
 
 // The times of the notes of the other voices, once the bars have theirs; and the way that the stems go, in msWayOf, 1 for up and 0 for down, where voices
 // have to be told apart: those of the other voices down, and those of the notes up, in each bar in which another voice has a note or a
-// rest that is printed. In a tab alone each row has its voice, from the beginning to the end.
+// rest that is printed. In a tab alone each row has its voice, from the beginning to the end; and so in a tab with notes of its own, if it has a bass besides, while
+// the notes on the staff are then one voice.
 \newcommand{\musicVoiceTimes}{
   \musicBarTimes
   \global\set voEvents = {\transform\e{\voEvents}{\seq{\the{msBarFrom[e[1]] + e[2]} \the{e[3]} 1}}}
   \set loud {\map{}}
   \for\e{\voEvents}{
-    \global\mapset msWayOf {\the{e[2]}} {0}
-    \if {msRestOf[e[2]] != 2} \mapset loud {\the{msOtherOf[e[2]].bar}} {1} \fi}
-  \for\b{\range{1}{\size{\msBarNotes}}}{
-    \if {b in loud or not msStaff} \for\i{\the{msBarNotes[b]}}{\global\mapset msWayOf {\i} {1}} \fi}}
+    \if {msApart}
+      \if {size(msOthers) > 1} \global\mapset msWayOf {\the{e[2]}} {\the{3 - msOtherOf[e[2]].voice}} \fi
+    \else
+      \global\mapset msWayOf {\the{e[2]}} {0}
+      \if {msRestOf[e[2]] != 2} \mapset loud {\the{msOtherOf[e[2]].bar}} {1} \fi
+    \fi}
+  \if {not msApart}\for\b{\range{1}{\size{\msBarNotes}}}{
+    \if {b in loud or not msStaff} \for\i{\the{msBarNotes[b]}}{\global\mapset msWayOf {\i} {1}} \fi}\fi}
 
 // On which side of the staff the curves and the marks of the note at the place i are: 1 for over it, -1 for under it. Where voices are told apart they are on the
 // side of the voice, and else away from the stem; over a tab alone.
@@ -2126,7 +2170,7 @@
 \newcommand{\musicHalf}[i: value]{
   \set hfTok {\i}
   \if {msSeveral}
-    \set hfAll = {\filter\t{\the{coToks[msColOf[i]]}}{msRestOf[t] = 0}}
+    \set hfAll = {\filter\t{\the{coAll[msColOf[i]]}}{msRestOf[t] = 0}}
     \if {size(hfAll) > 0} \set hfTok = {hfAll[1]} \fi
   \fi
   \the{musicHeadWidth(msDurOf[hfTok]) / 2}}
@@ -2355,6 +2399,30 @@
 
 // How far up the rest at the place i is from where it would be in one voice, in staff spaces.
 \newcommand{\musicRestUp}[i: value]{\the{\if {i in msRestAt}\the{msRestAt[i]}\else 0\fi}}
+
+// ---- A tab with notes of its own -------------------------------------------------
+// tabnotes: the notes of the score are on the staff, as one voice, and the tab has others, with the bass if there is one. Those of the tab are the voices
+// after the notes, so that both parts have one set of moments and of columns, and the lines are broken for both at once. All else is planned and drawn for one part after the other:
+// musicOnStaff does what it is given for the notes alone, and musicOnTab for the other voices, as if the tab stood alone. coStaff and coTab are what coToks has for each.
+\newcommand{\musicApart}{
+  \set staff {\seq{}}
+  \set tab {\seq{}}
+  \for\toks{\coAll}{
+    \set staff = {append(staff, \filter\t{\toks}{t <= msMany})}
+    \set tab = {append(tab, \filter\t{\toks}{t > msMany})}}
+  \keep\set coStaff {\staff}
+  \keep\set coTab {\tab}}
+
+\newcommand{\musicOnStaff}[body]{
+  \set msSeveral {false}
+  \set coToks {\coStaff}
+  \body}
+
+\newcommand{\musicOnTab}[body]{
+  \set msStaff {false}
+  \set msStaffTall {\tbSpaces}
+  \set coToks {\coTab}
+  \body}
 
 // ---- The strums ----------------------------------------------------------------
 // strums: is a line over the staff in a rhythm of its own. Each strum is d, u or b for down, up and a bass note, or r where
@@ -2821,12 +2889,19 @@
   \global\set msBeamOf {\msDurOf}
   \global\set msBarsOf {\map{}}
   \global\set bmOpen {0}
-  \for\i{\range{1}{\size{\msList}}}{
+  \if {msApart}
+    \musicOnStaff{\musicStemTokens{1}{msMany}}
+    \musicOnTab{\musicStemTokens{msMany + 1}{size(msList)}}
+  \else \musicStemTokens{1}{size(msList)} \fi}
+
+// The same for the tokens from the place a to the place b.
+\newcommand{\musicStemTokens}[a: value, b: value]{
+  \for\i{\range{\a}{\b}}{
     // A beam ends within its voice.
     \if {bmOpen = 1 and i > msMany}\if {i = msMany + 1 or musicVoiceOf(i) != musicVoiceOf(i - 1)} \musicBeamOpen \fi\fi
     \musicStemToken{i}{\the{msList[i]}}}
   \if {bmOpen = 1} \musicBeamOpen \fi
-  \if {not msStaff} \musicRowPlan \fi}
+  \if {not msStaff} \musicRowPlan{a}{b} \fi}
 
 \newcommand{\musicStemToken}[i: value, tok]{
   \global\set msUpOf {\put{\msUpOf}{\i}{1}}
@@ -2970,14 +3045,14 @@
 // the outermost, and a whole stem goes msRowLong from there. That is 3.5 staff spaces, as in a staff, and more for all of them where a
 // flag or the bars of a beam need it. A half note has a stem of half that; a whole note none. msRowEnds has how far the ink of each
 // row goes, 0.6 before its beginning where it has none.
-\newcommand{\musicRowPlan}{
+\newcommand{\musicRowPlan}[a: value, b: value]{
   \global\set msRowOff = {msFretHigh / (2 * g) + 0.6}
   \global\set msRowLong {3.5}
-  \for\i{\range{1}{\size{\msList}}}{
+  \for\i{\range{\a}{\b}}{
     \global\set msUpOf = {put(msUpOf, i, \if {i in msWayOf}\the{msWayOf[i]}\else 0\fi)}
     \if {msDurOf[i] > 0} \global\set msRowLong = {max(msRowLong, musicRowNeed(i))} \fi}
   \global\set msRowEnds {\map{0 {-0.6} 1 {-0.6}}}
-  \for\i{\range{1}{\size{\msList}}}{
+  \for\i{\range{\a}{\b}}{
     \set dur = {msDurOf[i]}
     \if {dur > 0 and msRestOf[i] != 2}
       \set up = {msUpOf[i]}
@@ -3021,13 +3096,8 @@
 // The third pass finds the highest and the lowest ink of the notes, msHigh and msLow, and puts the dynamics below them. For each
 // note it keeps in msTops {high stem left}: its highest ink, 1 where that is a stem alone, and how far an accidental goes left.
 \newcommand{\musicInkPlan}{
-  \global\set msHigh {\msStaffTall}
-  \global\set msTops {\map{}}
+  \musicInkLines
   \global\set msMarksOf {\map{}}
-  \global\set msLow {0}
-  // The row under a tab alone is the lowest ink of it, from end to end.
-  \if {not msStaff} \global\set msLow = {musicRowAt(0, msRowEnds[0])} \fi
-  \if {msSeveral and not msStaff} \global\set msHigh = {max(msHigh, musicRowAt(1, msRowEnds[1]))} \fi
   \global\set msDynOn {0}
   \global\set msDynLane {-2.6}
   \global\set msDynLanes {\seq{}}
@@ -3044,10 +3114,28 @@
   \global\set msFermOf {\msDurOf}
   // The other voices first, for the dynamics are also under what these have under a note: msUnderOf has the lowest of that.
   \global\set msUnderOf {\map{}}
-  \for\voice{\msOthers}{\musicInkVoice{voice.from}{voice.to}}
+  \if {msApart}
+    // That of a tab with notes of its own is tbHigh and tbLow, from its lowest line, and is in the way of nothing over the staff or under it.
+    \musicOnTab{\musicInkLines \musicInkOthers}
+    \global\set tbHigh {\msHigh}
+    \global\set tbLow {\msLow}
+    \global\set msUnderOf {\map{}}
+    \musicInkLines
+  \else \musicInkOthers \fi
   \musicInkVoice{1}{msMany}
   \musicDynGroupClose
   \if {spHair = 1} \musicHairOpen \fi}
+
+\newcommand{\musicInkOthers}{\for\voice{\msOthers}{\musicInkVoice{voice.from}{voice.to}}}
+
+// What there is without the notes: the lines, and of a tab alone its rows.
+\newcommand{\musicInkLines}{
+  \global\set msHigh {\msStaffTall}
+  \global\set msTops {\map{}}
+  \global\set msLow {0}
+  // The row under a tab alone is the lowest ink of it, from end to end.
+  \if {not msStaff} \global\set msLow = {musicRowAt(0, msRowEnds[0])} \fi
+  \if {msSeveral and not msStaff} \global\set msHigh = {max(msHigh, musicRowAt(1, msRowEnds[1]))} \fi}
 
 // The slurs and ties of one voice, whose tokens are from a to b, end within it.
 \newcommand{\musicInkVoice}[a: value, b: value]{
@@ -3205,7 +3293,7 @@
   \fi
   \global\set slpN = {slpN + 1}
   \global\set slpB {\j}
-  \if {slpA in msWayOf or j in msWayOf} \global\set slpSide = {\if {j > msMany}-1\else 1\fi}
+  \if {slpA in msWayOf or j in msWayOf} \global\set slpSide = {2 * (\if {j in msWayOf}\the{msWayOf[j]}\else\the{msWayOf[slpA]}\fi) - 1}
   \else \if {msDurOf[j] >= 2 and msUpOf[j] = 0} \global\set slpSide {1} \fi \fi}
 
 // The arc of a slur, or of its part in a line, over the notes from the place a to the place b. It goes from sfFrom to sfTo
@@ -3870,12 +3958,9 @@
       \musicFretsEnd
       \set bar {\j}
       \set reach = {\if {spI > 0}\the{msTokReach[spI]}\else 0\fi}
-    \fi
-    \set now = {coAt[j]}
-    \set toks = {coToks[j]}
-    // The chord that is named before a note, or before a rest.
-    \if {size(toks) > 0}\if {toks[1] <= msMany}
-      \while {seen < toks[1]}{
+    \else
+      // The chord that is named before a note, or before a rest.
+      \while {seen < spI}{
         \set seen = {seen + 1}
         \if {msDurOf[seen] = 0 and msTokReach[seen] = 0}\if {head(cat("", msList[seen])) = '"'}
           \musicChordName{\the{msList[seen]}}
@@ -3885,8 +3970,9 @@
             \if {size(shape) != strings} \set shape {\seq{}} \fi
           \fi
         \fi\fi}
-    \fi\fi
-    \set toks = {\filter\t{\toks}{msRestOf[t] = 0}}
+    \fi
+    \set now = {coAt[j]}
+    \set toks = {\filter\t{\the{coToks[j]}}{msRestOf[t] = 0}}
     // The heads that begin here, each by its place and its number there; and what has each string now, in the same way.
     \set ones {\seq{}}
     \for\i{\toks}{\for\k{\range{1}{\size{\the{msHeadsOf[i]}}}}{\set ones = {append(ones, \seq{\i \k})}}}
@@ -4013,8 +4099,7 @@
 // The number of a head, which is in parentheses where the note goes on and is not struck again.
 \newcommand{\musicFretText}[one: value]{\if {one.tied = 1}(\the{one.fret})\else\the{one.fret}\fi}
 
-// The tab of the system k, whose first note is at lead: its lines, the numbers on them, the sign TAB, and under a staff the rule at the
-// start of the line that joins it to that. A line is drawn in pieces, with a quarter of a staff space of white on each side of a number, so that
+// The tab of the system k, whose first note is at lead: its lines, the numbers on them, and the sign TAB. A line is drawn in pieces, with a quarter of a staff space of white on each side of a number, so that
 // nothing has to be covered.
 \newcommand{\musicTabDraw}[k: value, lead: value]{
   \set strings = {size(msOpen)}
@@ -4036,11 +4121,12 @@
   \for\at{\ones}{
     \set one = {at[2]}
     \levelwords{at[1]}{musicStringY(one.string)}{\color{\msInk}\musictabstyle}{\musicFretText{\one}}}
-  \musicTabSign
-  \if {msStaff}
-    \stroke{\msInk} \nofill \linethickness{0.19 * g}
-    \line{(0.095 * g, msTabLow - 0.05 * g) (0.095 * g, msTop + 0.05 * g)}
-  \fi}
+  \musicTabSign}
+
+// The rule at the start of a line that joins a tab to the staff over it.
+\newcommand{\musicTabJoin}{
+  \stroke{\msInk} \nofill \linethickness{0.19 * g}
+  \line{(0.095 * g, msTabLow - 0.05 * g) (0.095 * g, msTop + 0.05 * g)}}
 
 // The line of the string s, from where it has come to (`from`) as far as `to`. What is left of it between two numbers that
 // are close is a speck, not a line, where it is shorter than the white beside it, and is left out.
@@ -4084,10 +4170,10 @@
 // The pieces every barline kind is built from: a thin rule, a thick rule, and the pair of repeat dots in the
 // two middle spaces. Each takes its x so a compound barline can place several side by side. The rules go to the outer edges
 // of the staff's lines, half a line's thickness past the middle of them, so that the corners are full. With a tab they go
-// through to its last line, but where words stand between the two each has rules of its own.
+// through to its last line, but where words stand between the two, or the tab has notes of its own, each has rules of its own.
 \newcommand{\musicBarRule}[x: value, thick: value]{
   \nofill \stroke{\msInk} \linethickness{thick * g} \linecap{butt}
-  \if {msTab and msStaff and msLyr = 0}
+  \if {msThrough}
     \line{(x, msTabLow - 0.05 * g) (x, msTop + 0.05 * g)}
   \else
     \line{(x, msBottom - 0.05 * g) (x, msTop + 0.05 * g)}
