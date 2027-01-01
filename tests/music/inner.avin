@@ -291,7 +291,8 @@ thirdVoiceRow()
   assertEq(allNumbers(apart).map(_.x).distinct.length, 2)
   // a rest beside a stem, and a stem beside a rest
   val silent = allAlone("1/0:2", "r4 3/0:4", "6/3:2")
-  assertNear(stamped(silent, restQuarter)(0).x, underStems(silent)(0).0 + innerAside, 0.001)
+  // the rest counts from its left edge, as a head does, and the stem is in the middle of the column
+  assertNear(stamped(silent, restQuarter)(0).x, underStems(silent)(0).0 - 3.0 + innerAside, 0.001)
   val late = allAlone("1/0:2", "3/0:4 3/0:4", "r4 6/3:4")
   assert(underStems(late)(0).0 > stamped(late, restQuarter)(0).x + 6.0)
   // one rest for two that are alike
