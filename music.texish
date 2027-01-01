@@ -745,6 +745,9 @@
   \set loFirst = {musicFirstColumn(a)}
   \if {a = 1}\msFirstX\else\if {loFirst = a}\msLeadN\else\the{msLeadN - musicReach(loFirst) + musicBarReach[msSignOpen[coTok[loFirst]]] * g}\fi\fi}
 
+// The last column of the system k. In the last one another voice may go on after the last of the notes.
+\newcommand{\musicSystemEnd}[k: value]{\if {k = size(msSysStart)}\coN\else\the{msColOf[msSysEnd[k]]}\fi}
+
 // Places the notes of the system k: into msTokX goes where each token of it stands, and into coX the columns, counted on from
 // the system before, so that what comes later in the score is always further right; into msSysLead how far from the left edge its
 // first token is; and into msSysStop where its staff ends, counted as its tokens are: with the rules of the closing barline, or
@@ -757,7 +760,7 @@
   \set s = {msSysStart[k]}
   \set e = {msSysEnd[k]}
   \set a = {msColOf[s]}
-  \set b = {\if {k = size(msSysStart)}\coN\else\the{msColOf[e]}\fi}
+  \set b = {musicSystemEnd(k)}
   \set first = {musicFirstColumn(a)}
   \set lead = {musicLeadOf(a)}
   \set tail = {musicEndReach(b)}
@@ -824,7 +827,7 @@
 \newcommand{\musicSystemPicture}[k: value, lead]{
   \picture[width=\syW, height=\msH]{
     \if {msStaff} \musicStaffLines \musicClef \fi
-    \if {msTab} \musicTabDraw{\lead} \fi
+    \if {msTab} \musicTabDraw{k}{\lead} \fi
     \if {k = 1 and given(msCapo)} \musicCapoDraw \fi
     \musicKeySig
     \if {k = 1} \musicTimeSig \fi
@@ -3538,17 +3541,17 @@
 // The number of a head, which is in parentheses where the note goes on and is not struck again.
 \newcommand{\musicFretText}[one: value]{\if {one.tied = 1}(\the{one.fret})\else\the{one.fret}\fi}
 
-// The tab of a system, whose first note is at lead: its lines, the numbers on them, the sign TAB, and under a staff the rule at the
+// The tab of the system k, whose first note is at lead: its lines, the numbers on them, the sign TAB, and under a staff the rule at the
 // start of the line that joins it to that. A line is drawn in pieces, with a quarter of a staff space of white on each side of a number, so that
 // nothing has to be covered.
-\newcommand{\musicTabDraw}[lead: value]{
+\newcommand{\musicTabDraw}[k: value, lead: value]{
   \set strings = {size(msOpen)}
   \set from {\seq{}}
   \for\s{\range{1}{\strings}}{\set from = {append(from, 0)}}
   \nofill \stroke{\msInk} \linethickness{0.1 * g} \linecap{butt}
   // The places of the numbers, from left to right.
   \set ones {\seq{}}
-  \for\j{\range{\the{msColOf[syS]}}{\the{min(msColOf[syE], coN)}}}{
+  \for\j{\range{\the{msColOf[syS]}}{\the{musicSystemEnd(k)}}}{
     \for\i{\the{coToks[j]}}{
       \for\one{\the{msHeadsOf[i]}}{
         \if {one.shown = 1} \set ones = {append(ones, append(\seq{\the{lead + coX[j] - msTokX[syS] + musicHalf(i)}}, one))} \fi}}}

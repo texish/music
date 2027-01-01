@@ -209,3 +209,8 @@ pairBrokenTabs()
   val source = raw"\score[tab, time=none, width=100, bass={e,2- | e,2- | e,2}]{g2 | a2 | b2 ||}"
   val lines = scoreBoxes(source).map(opsOf)
   assertEq(lines.map(pairsOf), ["3/0+6/0", "3/2+6/(0)", "2/0+6/(0)"])
+
+@test("the bass has its numbers where it goes on after the last of the notes, with no barline at the end")
+pairAfterTheNotes()
+  for options in ["tab", lonely] do
+    assertEq(pairsOf(paired("g1", "g,2 d2", options)), "3/0+6/3 4/0")
