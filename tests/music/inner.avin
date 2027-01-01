@@ -1,0 +1,388 @@
+module music
+
+// A third voice, `inner`, between the notes and the bass: what the two lower voices have in common, how they keep clear of one another, its rests, and its place in a tab.
+import texish.layout.PictureOp
+
+import texish.testing.{assertNear, labelsIn, opsOf}
+
+// How far a head of the inner voice is past that of the bass: the width of a head and that of a stem.
+private val innerAside = 7.04
+
+private three(
+    notes: string,
+    inner: string,
+    bass: string,
+    options: string = "",
+    before: string = "",
+) -> Vector[PictureOp] =
+  val more = if options contains "time=" then options else s"time=none, $options"
+  val lowest = if bass == "" then "" else s"bass={$bass}, "
+  musicIn(s"$before\\score[inner={$inner}, $lowest$more]{$notes}")
+
+private allAlone(notes: string, inner: string, bass: string) -> Vector[PictureOp] =
+  three(notes, inner, bass, "tab, staff=false")
+
+// The stems that go down, by their place, where they begin and where they end, in staff spaces from the lowest line.
+private downStems(ops: Vector[PictureOp]) -> Vector[(real, real, real)] =
+  val low = foot(ops)
+  val upper = heads(ops).map(_.y).max
+  bothStems(ops)
+    .filter(s -> s.top < upper + 8.0)
+    .map(s -> (s.x, (s.top - low) / 8.0, (s.low - low) / 8.0))
+
+// The stems of the row under a tab alone, from left to right, each by its place and its length.
+private underStems(ops: Vector[PictureOp]) -> Vector[(real, real)] =
+  stems(ops)
+    .filter((_, top, _) -> top < strings(ops).min)
+    .map((x, top, low) -> (x, top - low))
+    .sortBy(_.0)
+
+private val graceNotes =
+  "d4 | \"G\" g2 ( [ b8 g8 ] ) | \"G\" b2 a4 | \"C\" g2 e4 | \"G\" d2"
+
+private val graceBass = "g,2. | g,2. | c2. | g,2"
+private val graceInner = "s4 d4 s4 | s4 d4 s4 | s4 e4 s4"
+
+@test("the stems of the inner voice go down, and those of the notes up in the bars in which it has something")
+thirdVoiceStemWays()
+  assertEq(ways(three("c'4 d'4 | c'4 d'4", "e4 f4 | s2", "")), "ududdd")
+  assertEq(ways(three("c'4 d'4 | c'4 d'4", "s2 | r4 e4", "")), "dduud")
+  assertEq(ways(three("g'2 |", "s4 d'4", "c2")), "udd")
+  // a voice of time without a sign, or of nothing, changes nothing
+  val plain = musicIn(raw"\score[time=4/4, bass=c1]{c''1}").toString
+  assertEq(three("c''1", "s1", "c1", "time=4/4").toString, plain)
+  assertEq(musicIn(raw"\score[time=4/4, inner=, bass=c1]{c''1}").toString, plain)
+
+@test(
+  "the melody, the bass and a note between them stand as three voices do, on a staff and in the tab"
+)
+thirdVoiceGrace()
+  for options in ["tab", "tab, staff=false"] do
+    val source =
+      s"$voiceShapes\\score[$options, key=G, time=3/4, bass={$graceBass}, inner={$graceInner}]{$graceNotes}"
+    assertEq(warningsOf(source), [])
+    assertEq(
+      pairsOf(musicIn(source)),
+      "4/0 3/0+6/3 4/0 2/0 3/0 2/0+6/3 4/0 3/2 3/0+5/3 4/2 4/2 4/0+6/3",
+    )
+  // the beats of the bars are as far from one another as quarters are
+  val drawn = three(graceNotes, graceInner, graceBass, "key=G, time=3/4")
+  val places = heads(drawn).map(_.x).distinct.sorted
+  assertNear(places(6) - places(5), places(5) - places(4), noteAdvance)
+  // the order of the options says nothing
+  assertEq(
+    musicIn(
+      s"\\score[bass={$graceBass}, inner={$graceInner}, key=G, time=3/4]{$graceNotes}"
+    ).toString,
+    drawn.toString,
+  )
+
+@test("bars that the inner voice lacks at the end are no mistake, and all others are warned of")
+thirdVoiceBars()
+  for (options, inner, said) in [
+    ("time=3/4", "d2. | s2. | d2.", []),
+    ("time=3/4", "d2. |", []),
+    ("time=3/4", "s4 d4 s4 | d2.", []),
+    ("time=none", "d2.", []),
+    ("time=3/4", "d2. | d2", ["bar 2 of the inner voice lasts 2/4, and the time is 3/4"]),
+    ("time=none", "d4", ["bar 1 of the inner voice lasts 1/4, and the bar of the notes 3/4"]),
+    (
+      "time=3/4",
+      "d2. | d2. | d2. | d2.",
+      ["the inner voice has 4 bars, and the notes have 3; what is over is left out"],
+    ),
+  ] do
+    val found = warningsOf(s"\\score[$options, inner={$inner}]{g2. | a2. | b2. ||}")
+    assertEq(found.length, said.length, s"$inner: $found")
+    for (a, b) in found.zip(said) do
+      assert(a contains s"\\score: $b", a)
+      assert(a contains "line 1", a)
+  // it begins with the first whole bar, or with the upbeat if its own first bar is as short
+  for (inner, bar) in [("d2. | e2.", 1), ("d4 | e2.", 0)] do
+    val source = s"\\score[time=3/4, inner={$inner}]{b4 | c'2. | d'2. | c'2 ||}"
+    assertEq(warningsOf(source), [])
+    val (low, upper) = heads(musicIn(source)).partition(_.y < footLine + 12.0)
+    assertNear(low.map(_.x).min, upper.map(_.x).sorted(bar), 0.001)
+
+@test("what the inner voice cannot be is an error that says so")
+thirdVoiceMessages()
+  for (options, said) in [
+    ("inner={| |}", "there are no notes in the inner voice"),
+    (
+      "inner={\"G\" d1}",
+      "the inner voice has '\"G\"', which belongs among the notes: chord names, dynamics and hairpins stand there",
+    ),
+    ("inner={!p d1}", "the inner voice has '!p', which belongs among the notes"),
+    ("inner={x4}", "'x4' is no note"),
+    (
+      "tab, inner={3/2:1}",
+      "'3/0:1' and '3/2:1' are both on string 3, and a string sounds one at a time",
+    ),
+    (
+      "tab, inner={6/3:1}, bass={6/0:1}",
+      "'6/3:1' and '6/0:1' are both on string 6, and a string sounds one at a time",
+    ),
+  ] do
+    val failure = failureOf(s"\\score[$options]{3/0:1}")
+    assert(failure contains s"\\score: $said", s"$options: $failure")
+
+@test("notes of the two lower voices that begin together and are as long have one stem, with the heads of both")
+thirdVoiceOneStem()
+  val drawn = three("c''4", "e4", "c4")
+  val low = downStems(drawn)
+  assertEq(heads(drawn).length, 3)
+  assertEq(heads(drawn).map(_.x).distinct.length, 1)
+  assertEq(low.length, 2)
+  // they end an octave under the lower head
+  for stem in low do
+    assertNear(stem.0, low(0).0, 0.001)
+    assertNear(stem.2, -4.5, 0.001)
+  // one flag, a dot for each head, and one mark for both
+  val dotted = three("c''4.", "a8. s16 s8", "c8. s16 s8")
+  assertEq(stamped(dotted, flagEighthDown).length, 1)
+  val dots = stamped(dotted, augmentationDot)
+  assertEq(dots.length, 3)
+  assertEq(dots.map(_.x).distinct.length, 1)
+  val marked = three("c''4", "e4!;", "c4>!;")
+  assertEq(stamped(marked, accentBelow).length, 1)
+  assertEq(stamped(marked, staccatoBelow).length, 1)
+  assertEq(stamped(marked, fermataBelow).length, 1)
+  assertEq(stamped(three("c''4", "e4>", "c4"), accentBelow).length, 1)
+  // a pinch on that stem too
+  val full = three("c''2", "e&g2", "g,&c2")
+  assertEq(heads(full).map(_.x).distinct.length, 1)
+  assertEq(heads(full).length, 5)
+
+@test("a beam of the one voice is that of the other too, for all its notes or a part of them")
+thirdVoiceOneBeam()
+  for (inner, bass) in [
+    ("[ g8 a8 g8 e8 ]", "[ c8 d8 e8 c8 ]"),
+    ("[ g8 a8 ] g8 e8", "[ c8 d8 e8 c8 ]"),
+    ("g8 a8 [ g8 e8 ]", "[ c8 d8 e8 c8 ]"),
+    ("[ g8 a8 g8 e8 ]", "c8 [ d8 e8 ] c8"),
+  ] do
+    val drawn = three("c''2", inner, bass)
+    assertEq(beams(drawn).length, 1, inner)
+    assertEq(stamped(drawn, flagEighthDown).length, 0, inner)
+    assertEq(heads(drawn).map(_.x).distinct.length, 4, inner)
+    // every stem ends at the beam, and the nearest head is two and a half spaces from it
+    val beam = beams(drawn)(0)
+    val slope = (beam.to.1 - beam.from.1) / (beam.to.0 - beam.from.0)
+    val low = bothStems(drawn).filter(_.low < foot(drawn) - 4.0)
+    assertEq(low.length, 8, inner)
+    for stem in low do assertNear(stem.low, beam.from.1 + slope * (stem.x - beam.from.0), 0.01)
+    for head in heads(drawn) do assert(head.y > beam.from.1 max beam.to.1, inner)
+  // two beams that only overlap are two
+  val apart = three("c''2", "[ g8 a8 ] [ g8 e8 ]", "c8 [ d8 e8 ] c8")
+  assertEq(beams(apart).length, 3)
+
+@test("an inner note that is longer or shorter than the bass is past it by a head and a stem, and has its own stem")
+thirdVoiceBeside()
+  for (inner, bass) in [
+    ("d4 d4", "g,2"),
+    ("d2", "g,4 g,4"),
+    ("g,4 g,4", "g,2"),
+    ("d4 d4", "d,2"),
+  ] do
+    val drawn = three("c''2", inner, bass)
+    val found = heads(drawn).sortBy(_.x)
+    assertNear(found(2).x - found(0).x, innerAside, 0.001)
+    assertEq(found(2).code, if inner contains "4" then blackHead else halfHead, inner)
+    val low = downStems(drawn).map(_.0).distinct
+    assertNear(low(1) - low(0), innerAside, 0.001)
+  // the dot of the bass is past the stem beside it, and past the head where that is near
+  for (inner, past) in [("d4 d4 d4", 11.36), ("b,4 d4 d4", 15.84)] do
+    val dotted = three("c''2.", inner, "g,2.")
+    val lowest = stamped(dotted, augmentationDot).minBy(_.y)
+    assertNear(lowest.x - heads(dotted).map(_.x).min, past, 0.001)
+  // a whole note has no stem, and keeps its place where no head is in the way
+  val whole = three("c''1", "e1", "c4 c4 c4 c4", "time=4/4")
+  assertEq(heads(whole).map(_.x).distinct.length, 4)
+  assertEq(heads(three("c''1", "d1", "c4 c4 c4 c4", "time=4/4")).map(_.x).distinct.length, 5)
+  // a tie from a head that is moved is as long as another
+  tieLength(inner: string, bass: string) -> real =
+    val arc = arcsOf(three("c''2", inner, bass))(0)
+    arc.low.last.0 - arc.low.head.0
+  assert(tieLength("d4- d4", "g,2") > 0.9 * tieLength("d4- d4", "s2"))
+
+@test("a pitch that the voices share is one head, and seconds and crossed voices keep clear of one another")
+thirdVoiceMeets()
+  // all three have it, or the two lower ones
+  val all = three("g4", "g4", "g4")
+  assertEq(heads(all).length, 1)
+  assertEq(ways(all), "x")
+  assertEq(heads(three("c''4", "g4", "g4")).length, 2)
+  assertEq(heads(three("g1", "g1", "g1")).length, 2)
+  assertEq(heads(three("g4", "g4", "c4")).length, 2)
+  assertEq(heads(three("g4", "e4", "g4")).length, 2)
+  // the lower one of a second is on the other side of their stem
+  val second = heads(three("c''4", "e4", "d4")).sortBy(_.y)
+  assertNear(second(0).x - second(1).x, -otherSide, 0.001)
+  assertNear(second(1).x, second(2).x, 0.001)
+  // a second under the note, and a voice over it, are to the right of the note, with the bass
+  val near = heads(three("a4", "g4", "c4")).sortBy(_.y)
+  assertNear(near(1).x - near(2).x, otherSide, 0.001)
+  assertNear(near(0).x, near(1).x, 0.001)
+  val crossed = heads(three("g4", "b4", "c4")).sortBy(_.y)
+  assertNear(crossed(2).x - crossed(1).x, 8.0, 0.001)
+  // past both, where the bass is in the way as well
+  val both = heads(three("g4", "b4", "g2")).sortBy(_.x)
+  assertEq(both.map(_.x).distinct.length, 3)
+
+@test("the accidentals of three voices at one moment are in columns to the left of all heads, and one sign is there once")
+thirdVoiceSigns()
+  val signed = three("+b4 b4", "+g4 g4", "+e4 e4")
+  val found = at(signed, sharpSign)
+  assertEq(found.length, 3)
+  assertEq(found.map(_.x).distinct.length, 3)
+  assert(found.map(_.x).max + 6.0 < heads(signed).map(_.x).min)
+  // where the inner head is moved the signs are left of the bass
+  val beside = three("+b'2", "+d4 d4", "-g,2")
+  for sign in at(beside, sharpSign) ++ at(beside, flatSign) do
+    assert(sign.x + 6.0 < heads(beside).map(_.x).min)
+  assertEq(at(three("+g'4", "+d4", "+d4"), sharpSign).length, 2)
+  // the sign counts for the voices after it
+  assertEq(pairsOf(three("s4 s4 f4", "s4 f4 s4", "+f4 s4 s4", "tab")), "4/4 4/4 4/4")
+
+@test("the rest of the inner voice stays in its place, or goes down until nothing is in its way, and never over a note")
+thirdVoiceRests()
+  rise(notes: string, inner: string, bass: string, code: int = restQuarter) -> Vector[real] =
+    val drawn = three(notes, inner, bass)
+    at(drawn, code).map(r -> (r.y - foot(drawn)) / space).sorted
+  assertEq(rise("g'2", "r4 g4", "g,2"), [2.0])
+  assertEq(rise("g'2", "r4 g4", ""), [2.0])
+  assertEq(rise("g2", "r4 d4", ""), [-1.0])
+  // the bass is under the note, with no room between them: the rest is under its stem
+  assertEq(rise("e2", "r4 d4", "c2"), [-6.0])
+  // those of the others are clear of it, and of its notes and stems
+  assertEq(rise("r2", "g4 g4", "c2", 0xe4e4), [4.0])
+  assertEq(rise("c''2", "e4 e4", "r2", rowHalfRest), [-5.0])
+  // rests that are alike are one
+  assertEq(rise("r4", "r4", "r4"), [2.0])
+  assertEq(rise("c''4", "r4", "r4"), [2.0])
+  assertEq(rise("r4", "r4", "c4"), [2.0])
+  assertEq(rise("e4", "r4", "r4"), [-2.0])
+  assertEq(rise("r4", "r4", "g'4"), [6.0])
+  // but not over and under a note between them
+  assertEq(rise("r4", "b4", "r4").length, 2)
+  assertEq(rise("r4", "s4", "r4"), [2.0])
+
+@test("strings are chosen for three voices together, and one on which another still sounds is taken last")
+thirdVoiceStrings()
+  assertEq(pairsOf(three("g4", "e4", "c4", "tab")), "3/0+4/2+5/3")
+  assertEq(pairsOf(three("e4", "e4", "e4", "tab")), "4/2")
+  // the bass is held on string 4, so the note between takes the next
+  assertEq(pairsOf(three("g2", "s4 d4", "d2", "tab")), "3/0+4/0 5/5")
+  assertEq(pairsOf(three("g2", "3/4:4 s4", "6g,2", "tab")), "3/4+4/5+6/3")
+
+@test("in a tab alone the two lower voices share the row under it, side by side where they differ")
+thirdVoiceRow()
+  // one stem for two notes that are as long
+  val same = allAlone("1/0:4", "3/0:4", "6/3:4")
+  assertEq(underStems(same).length, 1)
+  assertEq(stamped(allAlone("1/0:4", "3/0:8 s8", "6/3:8 s8"), flagEighthDown).length, 1)
+  // the stem of the inner voice is past that of the bass, and its number in its column
+  val apart = allAlone("1/0:2", "3/0:4 3/0:4", "6/3:2")
+  val row = underStems(apart)
+  assertEq(row.length, 3)
+  assertNear(row(1).0 - row(0).0, innerAside, 0.001)
+  assertNear(row(0).1, wholeStem / 2.0, 0.001)
+  assertNear(row(1).1, wholeStem, 0.001)
+  assertEq(allNumbers(apart).map(_.x).distinct.length, 2)
+  // a rest beside a stem, and a stem beside a rest
+  val silent = allAlone("1/0:2", "r4 3/0:4", "6/3:2")
+  assertNear(stamped(silent, restQuarter)(0).x, underStems(silent)(0).0 + innerAside, 0.001)
+  val late = allAlone("1/0:2", "3/0:4 3/0:4", "r4 6/3:4")
+  assert(underStems(late)(0).0 > stamped(late, restQuarter)(0).x + 6.0)
+  // one rest for two that are alike
+  assertEq(stamped(allAlone("1/0:4", "r4", "r4"), restQuarter).length, 1)
+  // past a flag, and past a dot
+  val flagged = underStems(allAlone("1/0:4", "3/0:4", "6/3:8 s8"))
+  assert(flagged(1).0 >= flagged(0).0 + 8.0 - 0.001)
+  // a whole note has nothing there
+  assertNear(
+    underStems(allAlone("1/0:1", "3/0:4 s2.", "6/3:1"))(0).0,
+    allNumbers(allAlone("1/0:1", "3/0:4 s2.", "6/3:1"))(0).x,
+    0.001,
+  )
+
+@test("a stem or a rest under a beam of the other lower voice ends before it, and marks are past the whole row")
+thirdVoiceUnderBeams()
+  val drawn = allAlone("1/0:2", "[ 3/0:8 3/0:8 3/0:8 3/0:8 ]", "6/3:4 6/3:4")
+  val beam = beams(drawn)(0)
+  val within = underStems(drawn).filter((_, size) -> size < wholeStem - 4.0)
+  assertEq(within.length, 1)
+  assert(beam.from.0 < within(0).0 < beam.to.0)
+  // a quarter of a space from the beam, which is half a space thick
+  assertNear(within(0).1, wholeStem - 6.0, 0.001)
+  // under two bars all stems are longer, and it is still longer than that of a half note
+  val deep = allAlone("1/0:4", "3/0:4", "[ 6/3:16 6/3:16 6/3:16 6/3:16 ]")
+  val sizes = underStems(deep).map(_.1)
+  assertNear(sizes.min, 20.0, 0.001)
+  assertNear(sizes.max + 2.0, 32.0, 0.001)
+  val marked = allAlone("1/0:2", "[ 3/0:8 3/0:8 3/0:8 3/0:8 ]", "6/3:2;")
+  assert(stamped(marked, fermataBelow)(0).y < beams(marked)(0).from.1 - 2.0)
+  // a whole rest stands at the beginning of a bar in which the other voice has something
+  val resting = three("1/0:1 |", "3/0:4 3/0:4 3/0:4 3/0:4 |", "r1 |", "tab, staff=false, time=4/4")
+  assertNear(stamped(resting, rowWholeRest)(0).x, allNumbers(resting)(0).x - 3.0, 0.001)
+
+@test("the inner voice goes with the notes of a tab that has its own, and the staff stays as it is")
+thirdVoiceWithTabNotes()
+  val notes = "\"G\" g2 g4 a4 | b2 a4 b4"
+  val source =
+    s"\\score[time=4/4, tabnotes={r8 3/0:8 1/3:4 s2}, inner={s4 4/0:4 s4 4/2:4}, bass={6/3:2 6/3:2}]{$notes}"
+  val drawn = musicIn(source)
+  assertEq(warningsOf(source).length, 2)
+  assertEq(pairsOf(drawn), "6/3 3/0 1/3+4/0 6/3 4/2")
+  // the notes of the tab have their stems over it, and the two others under it
+  val tab = lineHeights(drawn) drop 5
+  val row = uprightLines(drawn).filter(s -> (s.from.1 max s.to.1) < tab.last - 1.0)
+  assertEq(row.length, 4)
+  val plain = musicIn(s"\\score[time=4/4]{$notes}")
+  assertEq(heads(drawn).length, heads(plain).length)
+  // without a bass it is under the tab too
+  val alone = musicIn(raw"\score[time=4/4, tabnotes={1/0:1}, inner={4/0:2 4/0:2}]{g1}")
+  val last = lineHeights(alone).min
+  assertEq(uprightLines(alone).filter(s -> (s.from.1 max s.to.1) < last - 1.0).length, 2)
+
+@test("its notes count with the others for the letters of the picking hand")
+thirdVoicePicking()
+  for options in ["tab", "tab, staff=false", "staff=true"] do
+    val source =
+      s"\\score[$options, time=3/4, bass={g,2. | c2.}, inner={s4 d4 s4 | e4 e4 s4}, picking={pi m i | pma i i}]{g2 b4 | c'2 g4}"
+    assertEq(warningsOf(source), [], options)
+  // one pitch in two voices is one note
+  assertEq(
+    warningsOf(raw"\score[time=3/4, bass={c2.}, inner={c4 d4 s4}, picking={pi m i}]{g2 b4}"),
+    [],
+  )
+  val wrong = warningsOf(raw"\score[time=3/4, bass={c2.}, inner={s4 d4 s4}, picking={pi m}]{g2.}")
+  assertEq(wrong, [])
+  val few = warningsOf(raw"\score[time=3/4, bass={c2.}, inner={s4 d4 d4}, picking={pi m}]{g2.}")
+  assert(few(0) contains "bar 1 of the picking has 2 entries, and notes begin there at 3 moments")
+
+@test("slurs and ties of the inner voice are under its notes, and go on over the end of a line and a repeat")
+thirdVoiceCurves()
+  val drawn = three("c''4- c''4", "( g4 a4 )", "c2")
+  val arcs = arcsOf(drawn).sortBy(_.low.head.1)
+  assertEq(arcs.length, 2)
+  assert(arcs(0).span.1 < heads(drawn).filter(h -> h.y < foot(drawn) + 20.0).map(_.y).max)
+  val source =
+    raw"\score[time=none, width=130, inner={( e2 | f2 ) | g2- | g2}, bass={c2 | c2 | c2- | c2}]{|: g'2 | a'2 :| |: a'2 | g'2 :|}"
+  assertEq(warningsOf(source), [])
+  val lines = scoreBoxes(source).map(opsOf)
+  assert(lines.length >= 2)
+  assertEq(lines.map(heads).map(_.length).sum, 12)
+  for ops in lines do
+    for arc in arcsOf(ops) do assert(arc.high.last.0 <= levelLines(ops).map(_.to.0).max + 0.001)
+
+@test("strums and names are clear of an inner voice that is over the notes, and strums have their places among its notes")
+thirdVoiceAround()
+  nameHeight(inner: string) -> real =
+    val drawn = three("\"Cmaj7\" c2", inner, "g,2")
+    labelsIn(drawn)(0).y - foot(drawn)
+  assert(nameHeight("c'''2") > nameHeight("c2") + 20.0)
+  val strummed = three("g'2. |", "s4 e4 e4", "c2.", "strums=d4 d4 d4, time=3/4")
+  val places = heads(strummed).map(_.x).distinct.sorted
+  assertEq(places.length, 3)
+  assertNear(places(1) - places(0), places(2) - places(1), 0.001)
