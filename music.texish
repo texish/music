@@ -15,6 +15,9 @@
 //     scale=0.8        all of it smaller, words too
 //     chordboxes       a box for each chord, which shows where the fingers go
 //     strums=…         a row of strums for the guitar, in a rhythm of its own
+//     tab              a tab staff under the staff, which shows the strings and the frets of the same notes
+//     tuning=…         the open strings, from the thickest to the thinnest, as they are written on the staff
+//     capo=3           the fret of the capo, printed over the start
 //
 // The notes are a list, parted by spaces: {c d e f g a b c'}, {e4 d4 c4 d4 | e4 e4 e2}. A score too long for a line is
 // broken at its barlines, and goes on under it.
@@ -40,6 +43,10 @@
 // spanning the notes between.
 // So `g,2` is the G below middle C held for a half note, `+c'8>` a sharpened eighth with an accent, and
 // `( c d e f )` a slurred run.
+//
+// For an instrument with strings a note may have the number of its string before it, 1 for the thinnest: `3g4`, `2+c'4`. Or
+// the string and the fret are written for the note, and its length after a colon: `2/1:8.>` is string 2, fret 1, a dotted
+// eighth with an accent. On the staff that is the note which it sounds, named by the key.
 //
 // A score is in common time unless it says otherwise. A bar that is too long or too short gives a warning. The first bar may be short, as an
 // upbeat, and the last then lacks as much.
@@ -89,6 +96,12 @@
 // the next, as far along as the time goes, and the notes are spaced so that every beat is as long as the others. A bar of
 // strums that does not last as long as that of the notes gives a warning.
 //
+// tab sets a tab staff under the staff, from the same notes. The frets are worked out: an accidental that is not written goes by the
+// key and by those before it in the bar; the string is the one that is written, or that which has the note in the \chordshape
+// of the chord named there, or else the one with the lowest fret:
+//
+//     \score[tab, key=G, time=3/4, capo=2]{d4 | "G" g2 ( [ b8 g8 ] ) | 3b2 a4 | 2/1:2. ||}
+//
 // Heads, clefs, flags, rests, accidentals and time-signature figures are glyphs of the music font, stamped with \fontglyph;
 // stems, beams, slurs, staff lines, ledger lines and barlines are drawn. A line of the staff is
 // thinner than a stem, and a barline and a ledger line are thicker, so that on paper and on a screen the notes stand out from
@@ -104,6 +117,19 @@
 \newcommand{\musicNoLetter}{\error{\textbackslash{}score: '\msTok' is no note: after its accidental, if it has one, comes a letter from a to g, or r for a rest}}
 \newcommand{\musicNoMark}[c]{\error{\textbackslash{}score: the note '\msTok' has '\c' in it, which means nothing there}}
 \newcommand{\musicNoLength}{\error{\textbackslash{}score: the note '\msTok' has the length \msDur, and a length is 1, 2, 4, 8, 16, 32, 64 or 128}}
+
+// The mistakes of a note with a string, or with a string and a fret.
+\newcommand{\musicNoFret}{\error{\textbackslash{}score: the note '\msTok' needs its string and its fret, as in 2/1, and its length after a colon, as in 2/1:8}}
+\newcommand{\musicOffStrings}{\error{\textbackslash{}score: the note '\msTok' is on string \the{msString}, and \if {size(msOpen) = 1}there is 1\else there are \the{size(msOpen)}\fi}}
+\newcommand{\musicOffNeck}[tok, fret]{\error{\textbackslash{}score: the note '\tok' is on fret \fret, and a neck has 24 at most}}
+\newcommand{\musicRestString}{\error{\textbackslash{}score: the rest '\msTok' has a string, and no string sounds in a rest}}
+\newcommand{\musicUnderString}[tok, string, open]{\error{\textbackslash{}score: the note '\tok' is lower than string \string, which is '\open' where no finger is on it}}
+\newcommand{\musicUnderAll}[tok]{\error{\textbackslash{}score: the note '\tok' is lower than every string of the tuning}}
+\newcommand{\musicNoTuning}[tok]{\error{\textbackslash{}score: '\tok' in the tuning is no note; the strings are named from the thickest to the thinnest, as e, a, d g b e'}}
+\newcommand{\musicNoCapo}{\error{\textbackslash{}score: capo is the number of a fret, not \msCapo}}
+
+// What is printed for the capo.
+\newcommand{\musicCapoWords}{\musiccaponame{} \msCapo}
 
 // The mistakes of a beam.
 \newcommand{\musicBeamLong}{\error{\textbackslash{}score: the note '\msTok' in a beam has the length \msDur, and a beam joins eighths and shorter notes, as \msLetter{}8 and \msLetter{}16}}
@@ -192,6 +218,12 @@
 \newcommand{\musicstrumrise}{\the{0.6 * musicgap}}    // from the highest staff line up to the foot of the strums; high notes raise it
 \newcommand{\musicstrumsep}{\the{0.6 * musicgap}}     // from the strums up to the chord names or boxes
 
+// The tab staff, and the capo.
+\set musictuning {e, a, d g b e'}                     // the open strings, from the thickest to the thinnest, as they are written on the staff
+\newcommand{\musictabgap}{\the{1.5 * musicgap}}       // from one line of the tab to the next
+\newcommand{\musictabdrop}{\the{2.5 * musicgap}}      // the least space between the staff, or the words under it, and the tab
+\newcommand{\musiccaponame}{Capo}                    // the word before the number of the fret
+
 // How the words are set, in the typeface around the score. Define a style again to replace it, or add to it, as with
 // \addto\musiclyricstyle{\itshape}; the room for the words follows their size. A flat or sharp in a chord name is a glyph
 // of the music font, at a part of the size of the letters beside it. The music font has one weight, which `bold` draws
@@ -203,8 +235,16 @@
 \newcommand{\musicchordboxstyle}{\inplace\musicchordstyle}                                     // the names over chord boxes, whose size is not that of the box
 \newcommand{\musicbassstyle}{\inplace\drawingstyle\fontsize{0.8em}\bfseries}                   // the numbers of the strings of bass notes
 
+\newcommand{\musictabstyle}{\inplace\drawingstyle\sffamily\fontsize{\the{1.9 * musicgap}}}    // the frets in a tab
+\newcommand{\musiccapostyle}{\inplace\musiclyricstyle}                                         // the capo
+
 // c d e f g a b -> 0..6, the diatonic step of each pitch class within an octave.
 \set musicLetters {\map{c 0 d 1 e 2 f 3 g 4 a 5 b 6}}
+
+// How many semitones each is over the c below it, and the letters in the order in which a key gives them sharps; it gives
+// them flats in the other order.
+\set musicSemitones {\map{c 0 d 2 e 4 f 5 g 7 a 9 b 11}}
+\set musicKeyOrder {\seq{f c g d a e b}}
 
 // Key-signature accidental positions, as diatonic steps above the bottom staff line, in the order the signs are
 // written: sharps F C G D A E B, flats B E A D G C F. The treble and bass staves place them differently, so each
@@ -245,6 +285,8 @@
 \set cpTimeDigitBase {57472}    // U+E080 timeSig0; a digit d is at cpTimeDigitBase + d
 \set cpTimeCommon {57482}       // U+E08A timeSigCommon
 \set cpTimeCut {57483}          // U+E08B timeSigCutCommon
+\set cpTabSix {57453}           // U+E06D 6stringTabClef
+\set cpTabFour {57454}          // U+E06E 4stringTabClef
 \set cpCsymFlat {60768}         // U+ED60 csymAccidentalFlat — the chord-symbol flat, standing on the baseline
 \set cpCsymSharp {60770}        // U+ED62 csymAccidentalSharp
 
@@ -279,8 +321,10 @@
 // list left to right. The bottom staff line sits at y = musicpad; a pitch's vertical position is half the
 // staff space per diatonic step above it. The font size fs is four staff spaces, so a SMuFL glyph's own
 // units (where the staff space is a quarter of the em) come out one staff space = musicgap points.
-\newcommand{\score}[lyrics=, key=C, time=C, clef=treble, width: value = "auto", scale: value = 1, chordboxes: switch = musicchordboxes, strums=, notes]{{
+\newcommand{\score}[lyrics=, key=C, time=C, clef=treble, width: value = "auto", scale: value = 1, chordboxes: switch = musicchordboxes, strums=, tab: switch = false, tuning=, capo=, notes]{{
   \set msList {\seq{\notes}}
+  // As words they stay as they are written; an item of a list that can be read as a number is one, and 4e4 would be 40000.
+  \if {size(\words{\notes}) = size(msList)} \set msList {\words{\notes}} \fi
   // Says what is wrong with the bar that is counted, at its first note in the document.
   \newcommand{\musicSayAtBar}[words]{\warningat{\notes}{brFrom}{\words}}
   \newcommand{\musicSayAtStrum}[words]{\warningat{\strums}{stFrom}{\words}}
@@ -297,6 +341,10 @@
   \if {msScale <= 0} \musicNoScale \fi
   \set msBoxes = {chordboxes}
   \if {msBoxes and musicChordsLoaded = 0} \musicNoChords{score} \fi
+  \set msTab = {tab}
+  \set msTuning {\tuning}
+  \if {not given(msTuning)} \set msTuning {\musictuning} \fi
+  \set msCapo = {trim(cat("", capo))}
   \set msInk {\drawingInk{\musiccolor}}
   // The measures as bare numbers of points, from here on: the staff space first, which others go by.
   \set musicgap = {musicPoints(musicgap)}
@@ -316,6 +364,8 @@
   \set musicstrumgap = {musicPoints(musicstrumgap)}
   \set musicstrumrise = {musicPoints(musicstrumrise)}
   \set musicstrumsep = {musicPoints(musicstrumsep)}
+  \set musictabgap = {musicPoints(musictabgap)}
+  \set musictabdrop = {musicPoints(musictabdrop)}
   \set g {\musicgap}
   \set fs = {4 * g}
   // The width of a head, read from the music font, so that a stem is at its right edge and a ledger line goes across it
@@ -371,7 +421,9 @@
   // spaces below the bottom line, never above the usual 2.6).
   \musicReadTime
   \musicReadKey
+  \musicReadTuning
   \musicSpacePlan
+  \if {msTab} \musicFrets \fi
   // The strums, each at its place in time, are spaced as the notes are.
   \global\set skN {0}
   \global\set skHigh {0}
@@ -434,10 +486,32 @@
   \if {msDynOn = 1} \set lyDrop = {max(lyDrop, (1.4 - dyLane) * g + 0.8 * msLyrSize)} \fi
   \set lyRoom {0}
   \if {msLyr = 1} \set lyRoom = {lyDrop + max(0.6 * msLyrSize, msLyrDeep)} \fi
-  \set msBottom = {max(musicpad, lyRoom, dyRoom, (0.5 - min(msLow, msHeadLow)) * g)}
+  // The tab is under all of these: its first line is tbDrop below the staff and its last tbTall below that, and it has as much
+  // room under it as a staff has.
+  \set tbDrop {0}
+  \set tbTall = {(size(msOpen) - 1) * musictabgap}
+  \set tbRoom {0}
+  \if {msTab}
+    // The sign TAB is higher than the lines of three strings or fewer.
+    \set tsCode = {\if {size(msOpen) <= 4}\cpTabFour\else\cpTabSix\fi}
+    \set tsSize = {fs * musictabgap / (1.5 * g)}
+    \set tsHigh = {\glyphheight{\musicfont}{\tsSize}{\tsCode} + \glyphdepth{\musicfont}{\tsSize}{\tsCode}}
+    \set tbDrop = {max(musictabdrop, (0.5 - msHeadLow) * g + max(0, tsHigh - tbTall) / 2, (0.5 - msLow) * g + msFretHigh / 2)}
+    \if {msDynOn = 1} \set tbDrop = {max(tbDrop, (1.4 - dyLane) * g + msFretHigh / 2)} \fi
+    \if {msLyr = 1} \set tbDrop = {max(tbDrop, lyDrop + msLyrDeep + musictabdrop)} \fi
+    \set tbRoom = {tbDrop + tbTall + musicpad}
+  \fi
+  \set msBottom = {max(musicpad, lyRoom, dyRoom, tbRoom, (0.5 - min(msLow, msHeadLow)) * g)}
   \set msTop = {msBottom + 4 * g}
   \set msMiddle = {msBottom + 2 * g}
-  \set msH = {msBottom + 4 * g + max(musicpad, chRoom, (max(msHigh, msHeadHigh) - 3.5) * g)}
+  \set cpRise {0}
+  \set cpWide {0}
+  \set cpRoom {0}
+  \if {given(msCapo)} \musicCapoPlan \fi
+  \set msH = {msBottom + 4 * g + max(musicpad, chRoom, cpRoom, (max(msHigh, msHeadHigh) - 3.5) * g)}
+  // The first line of the tab and its last, string 1 and the thickest.
+  \set msTabTop = {msBottom - tbDrop}
+  \set msTabLow = {msTabTop - tbTall}
   // The chord-name baseline, its rise above the top staff line, and the lyric baseline, its drop below the bottom one.
   \set msChordY = {msTop + chRise}
   \set msLyrY = {msBottom - lyDrop}
@@ -612,7 +686,7 @@
   \set syW {\msStaffEnd}
   \if {msSysN = 1 and not msFill} 
     \for\ink{\msInks}{\set syW = {max(syW, msFirstX + msTokX[ink[1]] + ink[2])}}
-    \set syW = {syW + 0.25 * g}
+    \set syW = {max(syW, cpWide) + 0.25 * g}
   \fi
   \set syToldWide {false}
   \if {syW > msAvail + 0.25 * g + 0.1} \musicTooWide{syW}\set syToldWide {true} \fi
@@ -628,6 +702,8 @@
 \newcommand{\musicSystemPicture}[k: value, lead]{
   \picture[width=\syW, height=\msH]{
     \musicStaffLines
+    \if {msTab} \musicTabDraw{\lead} \fi
+    \if {k = 1 and given(msCapo)} \musicCapoDraw \fi
     \musicClef
     \musicKeySig
     \if {k = 1} \musicTimeSig \fi
@@ -1031,7 +1107,7 @@
 //   - between two chord names, of musicchordgap besides the first, or two boxes, of musicchordboxgap.
 // A barline is as far from the note after it wherever it stands, so it has that distance in msTokMin.
 // The pass keeps what it reads of each note, by its token's place in the list: msStepOf, msDurOf (0 for what is no note) and
-// msRestOf and msDotOf; and in msInks, as {token by}, how far syllables, names and dynamics go, and in msNames names and boxes alone. With a time it adds up the bars.
+// msRestOf and msDotOf; in msHeadsOf the heads of the note with their pitches (musicPitch); and in msInks, as {token by}, how far syllables, names and dynamics go, and in msNames names and boxes alone. With a time it adds up the bars.
 \newcommand{\musicSpacePlan}{
   \global\set msNeeds {\seq{}}
   \global\set msInks {\seq{}}
@@ -1045,6 +1121,11 @@
   \global\set msDurOf {\seq{}}
   \global\set msRestOf {\seq{}}
   \global\set msDotOf {\seq{}}
+  \global\set msHeadsOf {\seq{}}
+  \global\set ptSigns {\map{}}
+  \global\set ptTie {0}
+  \global\set ptIndex {none}
+  \global\set ptPitch {none}
   \global\set spBeam {0}
   \global\set brHas {0}
   \global\set brN {0}
@@ -1095,6 +1176,7 @@
     \global\set msRestOf {\append{\msRestOf}{0}}
     \global\set msDotOf {\append{\msDotOf}{0}}
     \global\set msStepOf {\append{\msStepOf}{0}}
+    \global\set msHeadsOf = {append(msHeadsOf, \seq{})}
     \if {msKind = "chord"}
       \musicChordName{\st}
       \musicChordMeasure{\msChordStr}
@@ -1118,8 +1200,8 @@
   \if {msLetter = "r"}
     \global\set msRestOf {\put{\msRestOf}{\spI}{1}}
   \else
-    \set snI = {musicLetters[msLetter]}
-    \global\set msStepOf = {put(msStepOf, spI, msOct * 7 + snI - msBase)}
+    \musicPitch
+    \global\set msStepOf = {put(msStepOf, spI, ptIndex - msBase)}
   \fi
   \musicBarCount
   \if {spPrev > 0}\if {msDurOf[spPrev] > 0} \musicNeed{spPrev}{spPrevNeed}{0} \fi\fi
@@ -1270,7 +1352,9 @@
   \if {tok = "||"} \musicBarEnd{0} \musicSpaceBar{0.545} \fi
   \if {tok = "|."} \musicBarEnd{2} \musicSpaceBar{0.8} \fi
   \if {tok = "|:"} \musicBarEnd{0} \musicSpaceBar{1.17} \fi
-  \if {tok = ":|"} \musicBarEnd{0} \musicSpaceBar{1.2} \fi}
+  \if {tok = ":|"} \musicBarEnd{0} \musicSpaceBar{1.2} \fi
+  // An accidental holds as far as the end of its bar.
+  \if {tok in musicBarlines and (msBarLen = 0 or brNotes = 0)} \global\set ptSigns {\map{}} \fi}
 
 // A barline in the plan, whose rules and dots reach as far right of its x as `reach`, in staff spaces: where the staff ends
 // if it closes the score. The note after it is a space from there, in every line, however far the notes are spread.
@@ -1957,6 +2041,7 @@
   \if {msDurOf[i] > 0}
     \global\set spLow {0}
     \musicParse{\tok}
+    \musicTake{i}
     \if {msRestOf[i] = 0} \musicInkTie{i} \musicInkNote{i}
     \else \if {msArtFerm = 1}
       \musicInkFermata{i}{4}
@@ -1984,7 +2069,9 @@
 
 // The tie of the note before, which has to be of the pitch of this one, the note at the place i.
 \newcommand{\musicInkTie}[i: value]{
-  \if {ikStep != "none"}\if {ikStep != msStepOf[i]} \musicTieApart \fi\fi
+  \set itPitch = {msHeadsOf[i][1].pitch}
+  \if {ikStep != "none"}\if {ikStep != msStepOf[i] or ikPitch != itPitch} \musicTieApart \fi\fi
+  \global\set ikPitch {\itPitch}
   \global\set ikStep = {\if {msTie = 1}\the{msStepOf[i]}\else none\fi}
   \global\set ikTied {\msTok}}
 
@@ -2400,23 +2487,267 @@
   \set tkc {\head{\cat{\tok}{}}}
   \global\set msKind {mark}
   \if {tkc = '"'} \global\set msKind {chord}
-  \else \if {musicNoteStarts[tkc] = 1} \global\set msKind {note}
+  \else \if {musicNoteStarts[tkc] = 1 or tkc in "0123456789"} \global\set msKind {note}
   \fi \fi}
+
+// ---- The pitch of a note -------------------------------------------------------
+// The open strings, from the thickest to the thinnest, into msOpen: the pitch of each, in semitones over middle C as it is
+// written on the staff. msOpenNames has them as they were written. String 1 is the last of them.
+\newcommand{\musicReadTuning}{
+  \global\set msOpen {\seq{}}
+  \global\set msOpenNames {\words{\msTuning}}
+  \if {not given(msOpenNames)} \musicNoTuning{} \fi
+  \for\name{\msOpenNames}{
+    \set letter {}
+    \set pitch {0}
+    \for\c{\characters{\name}}{
+      \if {c in musicLetters and letter = ""} \set letter {\c} \set pitch = {pitch + musicSemitones[c]}
+      \else \if {c = "+" and letter = "" and forloop.first} \set pitch {1}
+      \else \if {c = "-" and letter = "" and forloop.first} \set pitch {-1}
+      \else \if {c = "'" and letter != ""} \set pitch = {pitch + 12}
+      \else \if {c = "," and letter != ""} \set pitch = {pitch - 12}
+      \else \musicNoTuning{\name}
+      \fi \fi \fi \fi \fi}
+    \if {letter = ""} \musicNoTuning{\name} \fi
+    \global\set msOpen = {append(msOpen, pitch)}}}
+
+// How a key changes a letter: 1 for a sharp, -1 for a flat, else 0.
+\newcommand{\musicKeyAlter}[letter]{
+  \set kaAt {\indexof{\musicKeyOrder}{\letter}}
+  \the{\if {kaAt <= msKeyCount}1\else\if {8 - kaAt <= 0 - msKeyCount}-1\else 0\fi\fi}}
+
+// The pitch of the note that was read, which is at the place spI, and its head, into msHeadsOf. A place has a list of its heads,
+// from the lowest to the highest, each with
+//   - step, from the lowest line of the staff; acc, the sign that is drawn beside it: sharp, flat, nat or none;
+//   - pitch, in semitones over middle C; tied, 1 where the note before is tied to it, and it goes on;
+//   - string and fret, `none` until musicFrets has found them, and wide, how wide its number in the tab is.
+//
+// ptIndex is the step from middle C, and ptAlter how the pitch is changed from that of its letter. That goes by the accidental of
+// the note; or is that of the note which is tied to it; or goes by an accidental before it in the bar on the same step
+// (ptSigns); or by the key. For a string and a fret it is the other way round: the pitch is known, and the note has the name
+// that the key has for it, or a natural, or a sharp, in a key with flats a flat; and a sign where one is needed.
+\newcommand{\musicPitch}{
+  \set tied {0}
+  \if {msFret != "none"}
+    \set pitch = {msOpen[size(msOpen) + 1 - msString] + msFret}
+    \if {ptTie = 1 and ptPitch = pitch} \set tied {1} \fi
+    \if {tied = 0} \musicSpell{pitch} \fi
+  \else
+    \global\set ptLetter {\msLetter}
+    \set index = {msOct * 7 + musicLetters[msLetter]}
+    \if {msAcc != "none"} \set alter = {\if {msAcc = "sharp"}1\else\if {msAcc = "flat"}-1\else 0\fi\fi}
+    \else \if {ptTie = 1 and ptIndex = index} \set alter {\ptAlter}
+    \else \set alter = {musicAlterHere(index, ptLetter)}
+    \fi \fi
+    \set pitch = {12 * msOct + musicSemitones[msLetter] + alter}
+    \if {ptTie = 1 and ptPitch = pitch and ptIndex = index} \set tied {1} \fi
+    \global\set ptIndex {\index}
+    \global\set ptAlter {\alter}
+  \fi
+  \if {msAcc != "none"} \global\mapset ptSigns {\ptIndex} {\ptAlter} \fi
+  \global\set ptPitch {\pitch}
+  \global\set ptTie {\msTie}
+  \set one {\map{step {\the{ptIndex - msBase}} acc {\msAcc} pitch {\pitch} tied {\tied} string {\msString} fret {\msFret} wide 0}}
+  \global\set msHeadsOf = {put(msHeadsOf, spI, append(\seq{}, one))}}
+
+// How a note on the step `index` with this letter is changed where it has no accidental: by one before it in the bar, or by the key.
+\newcommand{\musicAlterHere}[index: value, letter]{
+  \the{\if {index in ptSigns}\the{ptSigns[index]}\else\the{musicKeyAlter(letter)}\fi}}
+
+// The name of a pitch, into ptLetter, ptIndex and ptAlter, and into msAcc the sign that it needs.
+\newcommand{\musicSpell}[pitch: value]{
+  \set tone = {pitch - 12 * floor(pitch / 12)}
+  \set found {none}
+  \for\l{\musicKeyOrder}{
+    \set by = {musicKeyAlter(l)}
+    \if {(musicSemitones[l] + by + 12) % 12 = tone} \set found {\l} \set alter {\by} \fi}
+  \if {found = "none"}
+    \set by = {\if {msKeyCount < 0}-1\else 1\fi}
+    \for\l{\musicKeyOrder}{\if {musicSemitones[l] + by = tone} \set found {\l} \set alter {\by} \fi}
+    \for\l{\musicKeyOrder}{\if {musicSemitones[l] = tone} \set found {\l} \set alter {0} \fi}
+  \fi
+  \global\set ptLetter {\found}
+  \global\set ptIndex = {7 * (pitch - alter - musicSemitones[found]) / 12 + musicLetters[found]}
+  \global\set ptAlter {\alter}
+  \if {musicAlterHere(ptIndex, ptLetter) != alter}
+    \global\set msAcc = {\if {alter = 1}sharp\else\if {alter = -1}flat\else nat\fi\fi}
+  \fi}
+
+// The sign that is drawn beside the note at the place i, which was read again, into msAcc.
+\newcommand{\musicTake}[i: value]{
+  \if {size(msHeadsOf[i]) > 0} \global\set msAcc = {msHeadsOf[i][1].acc} \fi}
+
+// ---- The tab staff -------------------------------------------------------------
+// Finds the string and the fret of every note, and what the numbers need of one another: two that follow one another on one string
+// are three fifths of a staff space apart, and one and a barline a quarter. msFretHigh is how high a figure is.
+//
+// The string is the one that is written; or for a note that goes on, that which it has; or the one that has the note in the
+// shape of the chord named last, the thinner where two have it; or that with the lowest fret, which is the highest open string that is
+// not over the note. A shape with another number of strings than the tuning is not looked at.
+\newcommand{\musicFrets}{
+  \setbox msFretBox \hbox{\musicWords{\musictabstyle}{0}}
+  \global\set msFretHigh = {ht("msFretBox") / 1pt}
+  \set shape {\seq{}}
+  \set strings = {size(msOpen)}
+  \set held {none}
+  \set bar {0}
+  \set before {\map{}}
+  \for\i{\range{1}{\size{\msList}}}{
+    \set spI {\i}
+    \set tok = {cat("", msList[i])}
+    \if {head(tok) = '"'}
+      \musicChordName{\tok}
+      \set shape {\seq{}}
+      \if {msChordStr in musicShapes}
+        \set shape = {words(cat("", musicShapes[msChordStr].frets))}
+        \if {size(shape) != strings} \set shape {\seq{}} \fi
+      \fi
+    \fi
+    \if {msTokReach[i] > 0}
+      \musicFretsEnd
+      \set bar {\i}
+    \fi
+    \if {size(msHeadsOf[i]) > 0}
+      \set one = {msHeadsOf[i][1]}
+      \set string = {one.string}
+      \if {string = "none" and one.tied = 1} \set string {\held} \fi
+      \if {string = "none"} \set string = {musicStringOf(one.pitch)} \fi
+      \if {string = "none"} \musicUnderAll{\tok} \fi
+      \set fret = {one.pitch - msOpen[strings + 1 - string]}
+      \if {fret < 0} \musicUnderString{\tok}{\the{string}}{\the{msOpenNames[strings + 1 - string]}} \fi
+      \if {fret > 24} \musicOffNeck{\tok}{\the{fret}} \fi
+      \set held {\string}
+      \mapset one {string} {\string}
+      \mapset one {fret} {\fret}
+      \setbox msFretBox \hbox{\musicWords{\musictabstyle}{\musicFretText{\one}}}
+      \set wide = {wd("msFretBox") / 1pt}
+      \mapset one {wide} {\wide}
+      \global\set msHeadsOf = {put(msHeadsOf, i, append(\seq{}, one))}
+      // The number is in the middle under the head, and goes this far to either side of its left edge.
+      \set half = {musicHeadWidth(msDurOf[i]) / 2}
+      \if {string in before}
+        \set from = {before[string]}
+        \musicNeed{from[1]}{from[2] + 0.6 * g + wide / 2 - half}{0}
+      \fi
+      \if {bar > 0} \musicNeed{bar}{msTokReach[bar] + 0.25 * g + wide / 2 - half}{0} \fi
+      \mapset before {\string} {\seq{\i \the{half + wide / 2}}}
+      \musicSpaceInk{half + wide / 2}
+    \fi}
+  \set spI = {size(msList) + 1}
+  \musicFretsEnd}
+
+// The barline at spI, or the end of the notes, is clear of the last number on every string since the barline before.
+\newcommand{\musicFretsEnd}{
+  \for\from{\values{\before}}{\if {from[1] > bar} \musicNeed{from[1]}{from[2] + 0.25 * g}{0} \fi}}
+
+// The string for a pitch that has none written: in the shape of the chord, or else with the lowest fret; `none` where every string is
+// over it.
+\newcommand{\musicStringOf}[pitch: value]{
+  \set best {none}
+  \set open {-1000}
+  \for\at{\range{1}{\strings}}{
+    \if {size(shape) > 0}\if {shape[at] != "x"}\if {msOpen[at] + shape[at] = pitch} \set best = {strings + 1 - at} \fi\fi\fi}
+  \if {best = "none"}
+    \for\at{\range{1}{\strings}}{
+      \if {msOpen[at] <= pitch and msOpen[at] >= open}
+        \set open = {msOpen[at]}
+        \set best = {strings + 1 - at}
+      \fi}
+  \fi
+  \the{best}}
+
+// The number of a head, which is in parentheses where the note goes on and is not struck again.
+\newcommand{\musicFretText}[one: value]{\if {one.tied = 1}(\the{one.fret})\else\the{one.fret}\fi}
+
+// The tab of a system, whose first note is at lead: its lines, the numbers on them, the sign TAB, and the rule at the start of the line
+// that joins it to the staff. A line is drawn in pieces, with a quarter of a staff space of white on each side of a number, so that
+// nothing has to be covered.
+\newcommand{\musicTabDraw}[lead: value]{
+  \set strings = {size(msOpen)}
+  \set from {\seq{}}
+  \for\s{\range{1}{\strings}}{\set from = {append(from, 0)}}
+  \nofill \stroke{\msInk} \linethickness{0.1 * g} \linecap{butt}
+  \for\i{\range{\syS}{\syE}}{
+    \for\one{\the{msHeadsOf[i]}}{
+      \set x = {lead + msTokX[i] - msTokX[syS] + musicHeadWidth(msDurOf[i]) / 2}
+      \set gap = {one.wide / 2 + 0.25 * g}
+      \musicTabLine{one.string}{x - gap}
+      \set from = {put(from, one.string, x + gap)}}}
+  \for\s{\range{1}{\strings}}{\musicTabLine{s}{msStaffEnd}}
+  \for\i{\range{\syS}{\syE}}{
+    \for\one{\the{msHeadsOf[i]}}{
+      \set x = {lead + msTokX[i] - msTokX[syS] + musicHeadWidth(msDurOf[i]) / 2}
+      \levelwords{x}{musicStringY(one.string)}{\color{\msInk}\musictabstyle}{\musicFretText{\one}}}}
+  \musicTabSign
+  \stroke{\msInk} \nofill \linethickness{0.19 * g}
+  \line{(0.095 * g, msTabLow - 0.05 * g) (0.095 * g, msTop + 0.05 * g)}}
+
+// The line of the string s, from where it has come to (`from`) as far as `to`. What is left of it between two numbers that
+// are close is a speck, not a line, where it is shorter than the white beside it, and is left out.
+\newcommand{\musicTabLine}[s: value, to: value]{
+  \if {to - from[s] >= 0.25 * g} \line{(from[s], musicStringY(s)) (to, musicStringY(s))} \fi}
+
+// The height of the line of the string s.
+\newcommand{\musicStringY}[s: value]{\the{msTabTop - (s - 1) * musictabgap}}
+
+// The sign TAB, in the middle of the lines and under the clef. Its size, tsSize, is that of the music at the usual distance of the
+// lines, and grows with that.
+\newcommand{\musicTabSign}{
+  \set tsY = {(msTabTop + msTabLow - tsHigh) / 2 + \glyphdepth{\musicfont}{\tsSize}{\tsCode}}
+  \set tsX = {0.9 * g + (\glyphwidth{\musicfont}{\fs}{\msClefCp} - \glyphwidth{\musicfont}{\tsSize}{\tsCode}) / 2}
+  \fill{\msInk} \nostroke
+  \fontglyph[anchor=baseline]{\tsX \tsY}{\musicfont}{\tsSize}{\tsCode}}
+
+// ---- The capo ------------------------------------------------------------------
+// The words for the capo, into msCapoBox, and where they stand over the staff: three fifths of a space over all that is under them at
+// the start of the first line, the clef and the signatures, and a note, a strum or a name that begins before their end.
+\newcommand{\musicCapoPlan}{
+  \for\c{\characters{\msCapo}}{\if {c not in "0123456789"} \musicNoCapo \fi}
+  \if {msCapo < 1 or msCapo > 24} \musicNoCapo \fi
+  \setbox msCapoBox \hbox{\musicWords{\musiccapostyle}{\musicCapoWords}}
+  \keep\set cpWide = {wd("msCapoBox") / 1pt}
+  \set cpOver = {(msHeadHigh - 4) * g}
+  \set cpEnd = {cpWide + musicchordgap - msFirstX}
+  \for\i{\keys{\msTops}}{
+    \if {i <= msSysEnd[1] and msTokX[i] - msTops[i][3] * g < cpEnd} \set cpOver = {max(cpOver, (msTops[i][1] - 4) * g)} \fi}
+  \for\k{\range{1}{\skN}}{
+    \if {skTok[k] <= msSysEnd[1] and coX[skCol[k]] - musicstrumwidth < cpEnd} \set cpOver = {max(cpOver, stRise + skHigh)} \fi}
+  \for\name{\msNames}{
+    \if {name[1] <= msSysEnd[1] and msTokX[name[1]] < cpEnd} \set cpOver = {max(cpOver, chRoom)} \fi}
+  \keep\set cpRise = {cpOver + 0.6 * g + dp("msCapoBox") / 1pt}
+  \keep\set cpRoom = {cpRise + ht("msCapoBox") / 1pt}}
+
+\newcommand{\musicCapoDraw}{
+  \fill{\msInk} \nostroke
+  \at[anchor=baseline]{(0, msTop + cpRise)}{\copy msCapoBox}}
 
 // ---- Barlines ------------------------------------------------------------------
 // The pieces every barline kind is built from: a thin rule, a thick rule, and the pair of repeat dots in the
 // two middle spaces. Each takes its x so a compound barline can place several side by side. The rules go to the outer edges
-// of the staff's lines, half a line's thickness past the middle of them, so that the corners are full.
+// of the staff's lines, half a line's thickness past the middle of them, so that the corners are full. With a tab they go
+// through to its last line, but where words stand between the two each has rules of its own.
 \newcommand{\musicBarRule}[x: value, thick: value]{
   \nofill \stroke{\msInk} \linethickness{thick * g} \linecap{butt}
-  \line{(x, msBottom - 0.05 * g) (x, msTop + 0.05 * g)}}
+  \if {msTab and msLyr = 0}
+    \line{(x, msTabLow - 0.05 * g) (x, msTop + 0.05 * g)}
+  \else
+    \line{(x, msBottom - 0.05 * g) (x, msTop + 0.05 * g)}
+    \if {msTab} \line{(x, msTabLow - 0.05 * g) (x, msTabTop + 0.05 * g)} \fi
+  \fi}
 \newcommand{\musicBarThin}[x: value]{\musicBarRule{x}{0.19}}
 \newcommand{\musicBarThick}[x: value]{\musicBarRule{x}{0.5}}
 
 \newcommand{\musicBarDots}[x: value]{
   \fill{\msInk} \nostroke
   \circle{(x, msBottom + 1.5 * g) {0.22 * g}}
-  \circle{(x, msBottom + 2.5 * g) {0.22 * g}}}
+  \circle{(x, msBottom + 2.5 * g) {0.22 * g}}
+  // In a tab they are in the spaces on either side of its middle, which is a line or a space itself.
+  \if {msTab}
+    \set bdMiddle = {(msTabTop + msTabLow) / 2}
+    \set bdOff = {\if {size(msOpen) >= 4 and size(msOpen) % 2 = 0}\the{musictabgap}\else\the{musictabgap / 2}\fi}
+    \circle{(x, bdMiddle - bdOff) {0.22 * g}}
+    \circle{(x, bdMiddle + bdOff) {0.22 * g}}
+  \fi}
 
 // A double barline (two thin rules), a final barline (a thin rule then a thick one), and the two repeat
 // barlines (a thick and thin rule with the dots on the inside of the repeated span).
@@ -2444,11 +2775,11 @@
 // stamped origin-on-point with a baseline anchor, since a notehead's origin is its left edge on the line.
 \newcommand{\musicNote}[tok]{
   \musicParse{\tok}
+  \musicTake{msTokI}
   \if {msLetter = "r"}
     \musicRest
   \else
-    \set li = {musicLetters[msLetter]}
-    \set step = {msOct * 7 + li - msBase}
+    \set step = {msStepOf[msTokI]}
     \set ny = {msBottom + step * g / 2}
     \set msNoteW {\musicHeadWidth{msDur}}
     \musicLedgers{step}
@@ -2857,19 +3188,22 @@
 // leads the token; then the letter, then any octave marks, a duration number, a trailing dot, then any
 // articulation marks (> ! = * ;) and a tie (a trailing -). An accidental shifts the look, not the staff line — a sharpened
 // C and a plain C sit on the same line — so it only chooses which sign is drawn. The duration's digits
-// accumulate, so 16 and 32 read as one number, not two marks.
+// accumulate, so 16 and 32 read as one number, not two marks. A number before all that is a string, into msString, and a string and
+// a fret stand in place of the letter (musicParseString); msString and msFret are `none` where they are not written.
 \newcommand{\musicParse}[tok]{
   \global\set msTok {\cat{\tok}{}}
   \global\set msNote {\msTok}
   \global\set msAcc {none}
+  \global\set msString {none}
+  \global\set msFret {none}
   \set accCh {\head{\msNote}}
-  \if {accCh = "+"} \global\set msAcc {sharp} \global\set msNote {\tail{\msNote}}
-  \else \if {accCh = "-"} \global\set msAcc {flat} \global\set msNote {\tail{\msNote}}
-  \else \if {accCh = "n"} \global\set msAcc {nat} \global\set msNote {\tail{\msNote}}
-  \fi \fi \fi
-  \if {not given(msNote)}\musicNoLetter \fi
-  \global\set msLetter {\head{\msNote}}
-  \if {msLetter not in \seq{a b c d e f g r}}\musicNoLetter \fi
+  \if {accCh in "0123456789"} \musicParseString \set accCh {\head{\msNote}} \fi
+  \if {msFret = "none"}
+    \musicParseLetter
+  \else
+    // What stands for the letter in a message.
+    \global\set msLetter = {cat(msString, "/", msFret, ":")}
+  \fi
   \global\set msOct {0}
   \global\set msDur {4}
   \global\set msDot {0}
@@ -2880,8 +3214,52 @@
   \global\set msArtMarc {0}
   \global\set msArtFerm {0}
   \global\set msTie {0}
-  \musicParseRest{\tail{\msNote}}
+  \musicParseRest{\msNote}
   \if {msDur not in \seq{1 2 4 8 16 32 64 128}}\musicNoLength \fi}
+
+// The accidental and the letter of a note, off msNote, which keeps what is after them.
+\newcommand{\musicParseLetter}{
+  \if {accCh = "+"} \global\set msAcc {sharp} \global\set msNote {\tail{\msNote}}
+  \else \if {accCh = "-"} \global\set msAcc {flat} \global\set msNote {\tail{\msNote}}
+  \else \if {accCh = "n"} \global\set msAcc {nat} \global\set msNote {\tail{\msNote}}
+  \fi \fi \fi
+  \if {not given(msNote)}\musicNoLetter \fi
+  \global\set msLetter {\head{\msNote}}
+  \if {msLetter not in \seq{a b c d e f g r}}\musicNoLetter \fi
+  \if {msLetter = "r" and msString != "none"}\musicRestString \fi
+  \global\set msNote {\tail{\msNote}}}
+
+// The string before a note, 3g4, into msString; or its string and its fret in place of a letter, 3/0:4, into msString and msFret.
+// msNote keeps what is after them, the length of the second without its colon.
+\newcommand{\musicParseString}{
+  \set psString {}
+  \set psRest {}
+  \if {\contains{\msNote}{/}}
+    \set psParts {\split{\msNote}{/}}
+    \if {size(psParts) != 2}\musicNoFret \fi
+    \set psString = {cat("", psParts[1])}
+    \set psParts = {split(cat("", psParts[2]), ":")}
+    \if {size(psParts) > 2}\musicNoFret \fi
+    \set psFret = {cat("", psParts[1])}
+    \if {psFret = ""}\musicNoFret \fi
+    \for\c{\characters{\cat{\psString}{\psFret}}}{\if {c not in "0123456789"}\musicNoFret \fi}
+    \if {size(psParts) = 2}
+      \set psRest = {cat("", psParts[2])}
+      \if {psRest = ""}\musicNoFret \fi
+      // A string and a fret have no octave.
+      \for\c{\characters{\psRest}}{\if {c in "',"}\musicNoMark{\c} \fi}
+    \fi
+    \if {psFret + 0 > 24}\musicOffNeck{\msTok}{\the{psFret + 0}} \fi
+    \global\set msFret = {psFret + 0}
+  \else
+    \for\c{\characters{\msNote}}{
+      \if {c in "0123456789" and psRest = ""} \set psString = {cat(psString, c)}
+      \else \set psRest = {cat(psRest, c)} \fi}
+    \if {psRest = ""}\musicNoLetter \fi
+  \fi
+  \global\set msString = {psString + 0}
+  \if {msString < 1 or msString > size(msOpen)}\musicOffStrings \fi
+  \global\set msNote {\psRest}}
 
 \newcommand{\musicParseRest}[s]{
   \if {given(s)}

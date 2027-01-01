@@ -1,0 +1,425 @@
+module music
+
+// The tab staff under a score of the `music` package: which string and fret a note has, what its line looks like, and the
+// notes that are written by their string and fret.
+import texish.layout.PictureOp
+
+import texish.testing.{
+  arcsIn, assertNear, attempted, Label, labelsIn, lookOf, opsOf, picturesOf, using
+}
+
+private val naturalSign = 0xe261
+private val tabOfSix = 0xe06d
+private val tabOfFour = 0xe06e
+
+// From one line of the tab to the next, and from the staff to the tab where nothing hangs into it.
+private val tabGap = 12.0
+private val tabDrop = 20.0
+
+// The shapes of three chords; that of D has its thinnest strings high.
+private val tabShapes =
+  raw"\chordshape{G}{3 2 0 0 0 3}\chordshape{C}{x 3 2 0 1 0}\chordshape{D}{x x 0 7 7 5}"
+
+// A number in a tab: the string on whose line it stands, and what it says.
+private data Fret(line: int, text: string, label: Label)
+
+private tabbed(notes: string, options: string = "", before: string = "") -> Vector[PictureOp] =
+  musicIn(s"$before\\score[tab]${inNoTime(options)}{$notes}")
+
+// The heights of the lines that begin at the left end of a score, from the highest: five of the staff, then those of the tab.
+private lineHeights(ops: Vector[PictureOp]) -> Vector[real] =
+  levelLines(ops).filter(_.from.0 == 0.0).map(_.from.1).distinct.sorted.reverse
+
+private tabLines(ops: Vector[PictureOp]) -> Vector[real] = lineHeights(ops) drop 5
+
+private frets(ops: Vector[PictureOp]) -> Vector[Fret] =
+  val lines = tabLines(ops)
+  labelsIn(ops).flatMap(label ->
+    val at = lines.indexWhere(y -> (y - label.middle.1).abs < 0.001)
+    if at >= 0 then Some(Fret(at + 1, label.text, label)) else None)
+
+// Strings and frets as they are written, 3/0, and in parentheses where a note goes on.
+private places(ops: Vector[PictureOp]) -> string =
+  frets(ops).map(f -> s"${f.line}/${f.text}").mkString(" ")
+
+private assertFrets(notes: string, wanted: string, options: string = "", before: string = "") =
+  assertEq(places(tabbed(notes, options, before)), wanted, s"$notes $options")
+
+@test("a note is on the string with the lowest fret, and a string that is written is taken")
+strings()
+  assertFrets("e, f, a, c d e g b e' f' g''", "6/0 6/1 5/0 5/3 4/0 4/2 3/0 2/0 1/0 1/1 1/15")
+  assertFrets("3g 4g 5g 6g 2e'", "3/0 4/5 5/10 6/15 2/5")
+  assertFrets("2+c'4 3-b8 nb", "2/2 3/3 2/0")
+
+@test("a note that would be read as a number, 4e4, is a note, in a macro too")
+noNumbers()
+  assertFrets("4e4 5e8 6e1 4e16", "4/2 5/7 6/12 4/2")
+  assertFrets("\\tune", "4/2 3/0", before = raw"\newcommand{\tune}{4e4 3g4}")
+  assertFrets("4e4 {g4} 2/1:4", "4/2 3/0 2/1")
+
+@test("a fret goes by the accidental, by the note that is tied, by those before it in the bar, and by the key")
+pitches()
+  assertFrets("f c'", "4/4 2/2", "[key=A]")
+  assertFrets("b e'", "3/3 2/4", "[key=Bb, clef=alto]")
+  assertFrets("nf f | f", "4/3 4/3 4/4", "[key=A]")
+  assertFrets("+f f f' | f", "4/4 4/4 1/1 4/3")
+  assertFrets("-b b || b", "3/3 3/3 2/0")
+  assertFrets("+f- | f f", "4/4 4/(4) 4/3")
+  // a bar goes on over a double barline where its time is not over
+  assertFrets("+f4 f || f f | f1 |", "4/4 4/4 4/4 4/4 4/3", "[time=4/4]")
+  assertFrets("+f2 :| f2 | f1 |", "4/4 4/4 4/3", "[time=4/4]")
+
+@test("with no chord named the lowest fret counts, and after a name the string that its shape has the note on")
+chordShapes()
+  val notes = "d' \"D\" d' a f' \"C\" e c' \"G\" d'"
+  assertFrets(notes, "2/3 3/7 3/2 1/1 4/2 2/1 2/3", before = tabShapes)
+  assertFrets("\"D\" a' d'", "1/5 3/7", before = tabShapes)
+  // the name counts as far as the next, over barlines, and one without a shape ends it
+  assertFrets("\"D\" d' | d' \"E\" d' \"D\" d'", "3/7 3/7 2/3 3/7", before = tabShapes)
+  // a string that is written comes first
+  assertFrets("\"D\" 2d'", "2/3", before = tabShapes)
+  // of two strings that have it, the thinner one
+  assertFrets("\"X\" b", "2/0", before = raw"\chordshape{X}{x x x 4 0 x}")
+  assertFrets("\"X\" b", "3/4", before = raw"\chordshape{X}{x 14 9 4 x x}")
+  // one of another instrument, and a name that has no frets, have no part in it
+  assertFrets("\"D\" d'", "2/3", before = raw"\chordshape{D}{2 2 2 5}")
+  assertFrets("\"N.C.\" d'", "2/3", before = raw"\chordshape{N.C.}{}")
+
+@test("shapes count whether a score has boxes or names")
+shapesWithBoxes()
+  val both = raw"\usepackage{chords}" + tabShapes
+  for options in ["[chordboxes]", "[chordboxes=false]"] do
+    assertFrets("\"D\" d' f'", "3/7 1/1", options, both)
+
+@test(
+  "a note that goes on has its fret in parentheses, on its string, whatever chord is named there"
+)
+tied()
+  assertFrets("g2- | g4 g", "3/0 3/(0) 3/0")
+  assertFrets("4g- | g- g", "4/5 4/(5) 4/(5)")
+  assertFrets("d'- \"D\" d' d'", "2/3 2/(3) 3/7", before = tabShapes)
+  assertFrets("2/2:4- | 2/2:4 +c'", "2/2 2/(2) 2/2")
+
+@test("a tie to another pitch on the same line is warned of, and the note is struck")
+tieApart()
+  val warnings = warningsOf(raw"\score[time=none, tab]{2/1:4- 2/2:4}")
+  assertEq(warnings.length, 1)
+  assert(warnings(0) contains raw"\score: the tie of '2/1:4-' goes to '2/2:4'", warnings(0))
+  assertFrets("2/1:4- 2/2:4", "2/1 2/2")
+
+@test("a string and a fret are the note that they sound, with its length and its marks")
+byFret()
+  assertSame(score("2/1:8.> 3/0 [ 3/2:16 2/0:16- ] 2/0:2"), score("c'8.> g [ a16 b16- ] b2"))
+  assertSame(tabbed("2/1:8. 3/0:1"), tabbed("2c'8. 3g1"))
+
+@test("the name of a fret goes by the key, and it has a sign where one is needed")
+fretNames()
+  // the frets on string 1 from 0 to 12, as steps over the lowest line, with the sign of each
+  named(key: string) -> string
+    (0..12).toVector.map(fret ->
+      val ops = musicIn(s"\\score[time=none, key=$key]{1/$fret:4}")
+      val first = heads(ops)(0)
+      val sign = stamped(ops, flatSign, sharpSign, naturalSign).filter(s ->
+        s.y == first.y and s.x < first.x and first.x - s.x < 14.0)
+      val step = ((first.y - footLine) / 4.0 + 0.5).toInt
+      val mark = sign.headOption.map(_.code) match
+        Some(code) -> if code == flatSign then "-" else if code == sharpSign then "+" else "n"
+        None -> ""
+      mark + "efgabcd".charAt(step rem 7).toString).mkString(" ")
+  assertEq(named("C"), "e f +f g +g a +a b c +c d +d e")
+  assertEq(named("G"), "e nf f g +g a +a b c +c d +d e")
+  assertEq(named("A"), "e nf f ng g a +a b nc c d +d e")
+  assertEq(named("F"), "e f -g g -a a b nb c -d d -e e")
+  assertEq(named("Eb"), "ne f -g g a na b nb c -d d e ne")
+  assertEq(named("F#"), "ne e f ng g na a b nc c nd d ne")
+
+@test("a fret has a sign after another of its step in the bar, and none where it goes on")
+fretSigns()
+  signs(notes: string, key: string = "C") -> Vector[int] =
+    stamped(musicIn(s"\\score[time=none, key=$key]{$notes}"), flatSign, sharpSign, naturalSign)
+      .map(_.code)
+  assertEq(signs("2/2:4 2/2:4 2/1:4 2/1:4 | 2/2:4"), [sharpSign, naturalSign, sharpSign])
+  assertEq(signs("+c' 2/2:4 2/1:4"), [sharpSign, naturalSign])
+  assertEq(signs("2/2:4- | 2/2:4 2/2:4"), [sharpSign, sharpSign])
+  assertEq(signs("2/2:4 c' +c'"), [sharpSign, sharpSign])
+
+@test("the lines of a tab are as many as the strings, a gap and a half apart, under the staff")
+lines()
+  val drawn = tabbed("g b |")
+  val all = lineHeights(drawn)
+  val wanted = [8.0, 8.0, 8.0, 8.0, tabDrop, tabGap, tabGap, tabGap, tabGap, tabGap]
+  assertEq(all.length, 11)
+  for (down, by) in steps(all).zip(wanted) do assertNear(-down, by, 0.001)
+  val ukulele = tabbed("c 4g a", "[tuning={g c e a}]")
+  assertEq(tabLines(ukulele).length, 4)
+  assertEq(places(ukulele), "3/0 4/0 1/0")
+  // the tuning of a document, and of one score
+  assertFrets("g e", "4/0 2/0", before = raw"\set musictuning {g c e a}")
+  assertFrets("d, d", "6/0 4/0", "[tuning={d, a, d g b e'}]")
+  assertFrets("-e, c", "6/0 5/4", "[tuning={-e, -a, -d -g -b -e'}]")
+
+@test("a number is in the middle under its head, and its line has a quarter of a gap of white on each side of it")
+gaps()
+  val drawn = tabbed("g2 b4 3/10:4 c1 |")
+  val found = frets(drawn)
+  assertEq(found.map(_.text), ["0", "0", "10", "3"])
+  for (fret, head) in found.zip(heads(drawn))
+    assertNear(fret.label.middle.0, head.x + 3.0, 0.001)
+  val third = tabLines(drawn)(2)
+  val pieces = levelLines(drawn).filter(s -> (s.from.1 - third).abs < 0.001)
+  val (first, ten) = (found(0).label, found(2).label)
+  val end = levelLines(drawn).filter(s -> s.from.0 == 0.0).map(_.to.0).max
+  val ends = [
+    0.0,
+    first.x - 2.0,
+    first.x + first.box.width + 2.0,
+    ten.x - 2.0,
+    ten.x + ten.box.width + 2.0,
+    end,
+  ]
+  val got = pieces.flatMap(s -> [s.from.0, s.to.0])
+  assertEq(got.length, ends.length)
+  for (a, b) in got.zip(ends) do assertNear(a, b, 0.001)
+
+@test("between two numbers that are close nothing is left of the line")
+noSpecks()
+  val drawn = tabbed("3/12:16- 3/12:16 1/0:4")
+  val third = tabLines(drawn)(2)
+  val pieces = levelLines(drawn).filter(s -> (s.from.1 - third).abs < 0.001)
+  assertEq(pieces.length, 2)
+
+@test("the staves go on past a wide number at the end of the notes")
+endsPastNumber()
+  val drawn = tabbed("3/12:16- 3/12:16")
+  val last = frets(drawn)(1).label
+  val end = levelLines(drawn).filter(s -> s.from.0 == 0.0).map(_.to.0).max
+  assertNear(end - last.x - last.box.width, 2.0, 0.001)
+
+@test("the sign TAB stays clear of the clef where the strings are few")
+signOverOneString()
+  val drawn = tabbed("g", "[tuning=g]")
+  val sign = stamped(drawn, tabOfFour)(0)
+  val clef = stamped(drawn, gClef)(0)
+  assertEq(tabLines(drawn).length, 1)
+  assert(sign.y + 8.0 < clef.y - 2.0)
+
+@test("rests have nothing in the tab")
+restsOverTab()
+  val drawn = tabbed("r4 g r8 | r1 | r2")
+  assertEq(places(drawn), "3/0")
+
+@test("the sign TAB is that of six strings, or of four and fewer, and grows with the distance of the lines")
+signTab()
+  assertEq(stamped(tabbed("g"), tabOfSix, tabOfFour).map(_.code), [tabOfSix])
+  assertEq(stamped(tabbed("g", "[tuning={g c e a}]"), tabOfSix, tabOfFour).map(_.code), [tabOfFour])
+  assertEq(
+    stamped(tabbed("g", "[tuning={b, e, a, d g}]"), tabOfSix, tabOfFour).map(_.code),
+    [tabOfSix],
+  )
+  assertEq(stamped(score("g"), tabOfSix, tabOfFour), [])
+
+@test("barlines go through both staves, and a rule joins them at the start of each line of music")
+throughBarlines()
+  val drawn = tabbed("g b | a ||")
+  val rules = barlines(drawn)
+  val (top, low) = (lineHeights(drawn).max, tabLines(drawn).min)
+  assertEq(rules.length, 4)
+  for rule in rules do
+    assertNear(rule.from.1, low - 0.4, 0.001)
+    assertNear(rule.to.1, top + 0.4, 0.001)
+  assertNear(rules(0).from.0, barWidth / 2.0, 0.001)
+
+@test("with words between the staves each has barlines of its own, and the rule at the start joins them still")
+partedBarlines()
+  val drawn = tabbed("g b | a", "[lyrics=one two three]")
+  val all = lineHeights(drawn)
+  val rules = barlines(drawn)
+  assertEq(rules.length, 3)
+  assertNear(rules(0).from.1, all.min - 0.4, 0.001)
+  assertNear(rules(0).to.1, all.max + 0.4, 0.001)
+  assertNear(rules(1).from.1, all(4) - 0.4, 0.001)
+  assertNear(rules(1).to.1, all.max + 0.4, 0.001)
+  assertNear(rules(2).from.1, all.min - 0.4, 0.001)
+  assertNear(rules(2).to.1, all(5) + 0.4, 0.001)
+
+@test("the words are between the staff and the tab, which is a fixed distance under them")
+wordsBetween()
+  val drawn = tabbed("g b", "[lyrics=one two]")
+  val word = labelsIn(drawn).find(_.text == "one").get
+  val all = lineHeights(drawn)
+  assert(all(5) < word.y < all(4))
+  assertNear(word.y - word.box.descent - all(5), tabDrop, 0.001)
+  val closer = tabbed("g b", "[lyrics=one two]", raw"\set musictabdrop {10}")
+  val wordCloser = labelsIn(closer).find(_.text == "one").get
+  assertNear(wordCloser.y - wordCloser.box.descent - tabLines(closer)(0), 10.0, 0.001)
+
+@test("the dots of a repeat are in the spaces beside the middle of a tab")
+tabRepeatDots()
+  dots(options: string) -> Vector[real]
+    val drawn = tabbed("|: g :|", options)
+    val lines = tabLines(drawn)
+    val middle = (lines.max + lines.min) / 2.0
+    arcsIn(drawn).filter((_, y, _) -> y < lines.max).map((_, y, _) -> y - middle)
+  for (options, off) in [
+    ("", 12.0),
+    ("[tuning={g c e a}]", 12.0),
+    ("[tuning={b, e, a, d g}]", 6.0),
+  ] do
+    val found = dots(options)
+    assertEq(found.length, 4)
+    for (at, wanted) in found.zip([-off, off, -off, off]) do assertNear(at, wanted, 0.001)
+
+@test("a tab stays clear of a low note, of a beam and of a dynamic over it")
+clearOfNotes()
+  staffToTab(notes: string) -> real
+    val all = lineHeights(tabbed(notes))
+    all(4) - all(5)
+  assertEq(staffToTab("g b"), tabDrop)
+  assertEq(staffToTab("e' f'"), tabDrop)
+  val low = tabbed("e,")
+  val fret = frets(low)(0)
+  assert(staffToTab("e,") > tabDrop)
+  assert(tabLines(low)(0) + 4.0 < heads(low)(0).y - 4.0)
+  assert(staffToTab("!f g b") > tabDrop)
+  assertEq(fret.line, 6)
+
+@test("the notes stand where they stand without a tab, unless wide numbers meet")
+notesStay()
+  for notes in ["c d8 e16 f | g a. b", "g8 g8 g8 g8 | c'1", "3/12:2 3/12:2"] do
+    val (plain, drawn) = (heads(score(notes)).map(_.x), heads(tabbed(notes)).map(_.x))
+    for (a, b) in plain.zip(drawn) do assertNear(a, b, 0.001)
+  val close = frets(tabbed("3/12:16- 3/12:16 3/12:16"))
+  val (a, b) = (close(0).label, close(1).label)
+  assertEq(close(1).text, "(12)")
+  assertNear(b.x - a.x - a.box.width, 4.8, 0.001)
+  // on two strings they may stand over one another
+  val far = frets(tabbed("3/12:16- 3/12:16 1/12:16"))
+  assert(far(2).label.x - far(1).label.x - far(1).label.box.width < 4.8)
+
+@test("a wide number keeps clear of the barline before it and after it")
+wideNumbersAndBarlines()
+  val drawn = tabbed("3/12:16- | 3/12:16 | g")
+  val rules = barlines(drawn).map(_.from.0).sorted
+  val wide = frets(drawn)(1).label
+  assert(wide.x - rules(1) - barWidth / 2.0 >= 2.0 - 0.001)
+  assert(rules(2) - barWidth / 2.0 - wide.x - wide.box.width >= 1.0)
+
+@test("a tab has its lines and its sign in every line of music, and a note that goes on there is in parentheses")
+severalLines()
+  val source = "\\score[tab, time=2/4, width=150]{g2 | a2 | b2- | b2 | 3g2 | a2 | g4 g4 | b2 ||}"
+  val pictures = scoreBoxes(source).map(opsOf)
+  assert(pictures.length > 1)
+  for ops in pictures do
+    assertEq(tabLines(ops).length, 6)
+    assertEq(stamped(ops, tabOfSix).length, 1)
+    assertNear(barlines(ops)(0).from.0, barWidth / 2.0, 0.001)
+  assertEq(pictures.map(places).mkString(" "), "3/0 3/2 2/0 2/(0) 3/0 3/2 3/0 3/0 2/0")
+  // the line that begins with a note that goes on
+  val cut = scoreBoxes("\\score[tab, time=none, width=100]{b2- | b2 |}").map(opsOf)
+  assertEq(cut.map(places), ["2/0", "2/(0)"])
+
+@test("a score after another, with an upbeat and a short last bar, is as it is by itself")
+twoScores()
+  val first = "\\score[tab, time=3/4, key=A]{e4 | a2 [ c'8 a8 ] | \"E\" f2.- | f2 ||}"
+  val second = "\\score[tab, time=none, key=A]{f4 | a2 b4 | c'2 ||}"
+  val both = scoreBoxes(s"$first\\par $second").map(opsOf)
+  assertEq(both.length, 2)
+  assertSame(both(1), musicIn(second))
+  assertEq(places(both(1)), "4/4 3/2 2/0 2/2")
+  assertEq(places(both(0)), "4/2 3/2 2/2 3/2 4/4 4/(4)")
+  assertEq(
+    warningsOf(raw"\score[tab, time=3/4]{d4 | g2 [ b8 g8 ] | b2 a4 | g2 e4 | d2 ||}"),
+    [],
+  )
+
+@test("without a tab a string has no effect, and no message of a note that is under it")
+withoutTab()
+  assertSame(score("3g 4a8 [ 2c'8 1e'8 ] 4e4"), score("g a8 [ c'8 e'8 ] e"))
+  assertSame(score("3c c,,,"), score("c c,,,"))
+
+@test("the capo is named at the left end, over the clef, in the first line of music alone")
+capo()
+  val drawn = musicIn(raw"\score[time=none, capo=3]{g b}")
+  val said = labelsIn(drawn)
+  assertEq(said.map(_.text), ["Capo 3"])
+  assertEq(said(0).x, 0.0)
+  assert(said(0).y > topLine)
+  assertEq(heads(drawn).map(_.x), heads(score("g b")).map(_.x))
+  val lines =
+    scoreBoxes(raw"\score[time=none, capo=3, width=100]{g2 a2 | b2 g2 | a2 g2 |}").map(opsOf)
+  assert(lines.length > 1)
+  assertEq(lines.map(ops -> labelsIn(ops).length), [1] ++ lines.tail.map(_ -> 0))
+  assertEq(
+    labelsIn(
+      musicIn(raw"\renewcommand{\musiccaponame}{Capodastre}\score[capo=12, time=none]{g}")
+    )(0).text,
+    "Capodastre 12",
+  )
+
+@test("the capo is over a name that begins before its end, and beside one that does not")
+capoOverNames()
+  val named = raw"\renewcommand{\musiccaponame}{Capodastre}"
+  capoOf(notes: string) -> (Label, Label)
+    val said = labelsIn(musicIn(s"$named\\score[time=none, capo=3]{$notes}"))
+    (said.find(_.text startsWith "Capo").get, said.find(_.text == "G").get)
+  val (over, name) = capoOf("\"G\" g b")
+  assert(over.y > name.y + name.box.ascent)
+  val (beside, far) = capoOf("g b2 \"G\" g b")
+  assert(beside.y < over.y)
+  val whole = scoreBoxes(s"$named\\score[time=none, capo=3]{\"G\" g b}")(0)
+  val said = labelsIn(opsOf(whole)).find(_.text startsWith "Capo").get
+  assert(said.y + said.box.ascent <= whole.ascent + 0.001)
+
+@test("the settings of the tab change its lines, and its numbers")
+settings()
+  val wide = tabLines(tabbed("g", before = raw"\set musictabgap {20}"))
+  assertEq(steps(wide), [-20.0, -20.0, -20.0, -20.0, -20.0])
+  box(before: string) = scoreBoxes(s"$before\\score[tab, time=none]{g}")(0)
+  assertEq(lookOf(box(""), "0").size, 15.2)
+  assertEq(lookOf(box(raw"\addto\musictabstyle{\fontsize{20}\color{red}}"), "0").size, 20.0)
+  assertEq(lookOf(box(raw"\addto\musictabstyle{\fontsize{20}\color{red}}"), "0").ink, "#ff0000")
+
+@test("what a note with a string cannot be is an error that says so")
+messages()
+  for (source, said) in [
+    ("{7g4}", "the note '7g4' is on string 7, and there are 6"),
+    ("{0/1:4}", "the note '0/1:4' is on string 0, and there are 6"),
+    ("[tuning={g c e a}]{5g}", "the note '5g' is on string 5, and there are 4"),
+    ("[tuning=g]{2g}", "the note '2g' is on string 2, and there is 1"),
+    (
+      "{3/0:5}",
+      "the note '3/0:5' has the length 5, and a length is 1, 2, 4, 8, 16, 32, 64 or 128",
+    ),
+    ("{3/0:4'}", "the note '3/0:4'' has ''' in it, which means nothing there"),
+    ("{3/25}", "the note '3/25' is on fret 25, and a neck has 24 at most"),
+    ("[tab]{f''''}", "the note 'f''''' is on fret 37, and a neck has 24 at most"),
+    ("{3r4}", "the rest '3r4' has a string, and no string sounds in a rest"),
+    ("{3}", "'3' is no note"),
+    ("[tab]{3e4}", "the note '3e4' is lower than string 3, which is 'g' where no finger is on it"),
+    ("[tab]{c,4}", "the note 'c,4' is lower than every string of the tuning"),
+    (
+      "[tuning={e 3}]{g}",
+      "'3' in the tuning is no note; the strings are named from the thickest to the thinnest, as e, a, d g b e'",
+    ),
+    ("[tuning={e +}]{g}", "'+' in the tuning is no note"),
+    ("[tuning={e8}]{g}", "'e8' in the tuning is no note"),
+    ("[capo=x]{g}", "capo is the number of a fret, not x"),
+    ("[capo=0]{g}", "capo is the number of a fret, not 0"),
+    ("[capo=25]{g}", "capo is the number of a fret, not 25"),
+    ("{[ 3/0:4 3/0:8 ]}", "the note '3/0:4' in a beam has the length 4"),
+    ("[tab=maybe]{g}", "tab is true or false, not 'maybe'"),
+  ] do
+    val failure = failureOf(s"\\score$source")
+    assert(failure contains s"\\score: $said", s"$source: $failure")
+  for note in ["3/x", "3/", "3/0:", "3/0:4:8", "3/0/1", "3g/1", "3/0>"] do
+    val said =
+      s"\\score: the note '$note' needs its string and its fret, as in 2/1, and its length after a colon, as in 2/1:8"
+    val failure = failureOf(s"\\score{$note}")
+    assert(failure contains said, failure)
+
+@test("an option that the package does not have is an error beside a tab")
+unknownOptions()
+  for option in ["staff=false", "bass={g,1}", "inner={g1}", "picking=p"] do
+    val name = option.takeWhile(_ != '=')
+    val failure = failureOf(s"\\score[tab, $option]{g}")
+    assert(failure contains s"\\score: unknown option '$name'", failure)

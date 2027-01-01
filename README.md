@@ -1,7 +1,7 @@
 # music
 
 The package `music` sets staff notation: a melody, with words under it and chord names over it. For the guitar it can have chord
-boxes and strums over it too.
+boxes and strums over it, and a tab under it.
 
 ```text
 \usepackage{music}
@@ -42,6 +42,9 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | `scale` | all of it larger or smaller, words too | `1` |
 | `chordboxes` | a [chord box](#chord-boxes) in place of each chord name | `musicchordboxes` |
 | `strums` | a row of [strums](#strums) over the staff | none |
+| `tab` | a [tab staff](#tablature) under the staff | `false` |
+| `tuning` | the open strings, from the thickest to the thinnest | `musictuning` |
+| `capo` | the fret of the capo, `capo=3`, printed at the start | none |
 
 A score is in common time, 4/4, and shows the sign C, unless `time` says otherwise. `time=4/4` shows the figures instead, for those
 who are learning to read them. `time=none` shows nothing, and its bars may have any length: a fragment has it, and where a hymn
@@ -78,7 +81,7 @@ The notes are a list, parted by spaces: `{c d e f g a b c'}`. A note is written 
 | tie | `-` | a tie to the next note, which has the same pitch |
 
 So `g,2` is the G below middle C as a half note, and `+c'8>` a sharpened eighth with an accent. An accidental is printed as it
-is written. It is not worked out from the key.
+is written. It is not worked out from the key. For an instrument with strings a note may also have [its string](#the-string) before it.
 
 These stand between the notes, each parted by spaces:
 
@@ -198,6 +201,72 @@ part in the spacing: every beat of a line is as long as the others, over short n
 that the hand reads the time in the distances. A beat is longer only where its words need more room. After an upbeat the strums begin with the first whole bar;
 a first bar of strums that is as short as the upbeat stands over it.
 
+## Tablature
+
+`tab` puts a tab staff under the staff. It shows the strings and the frets of the same notes, which are written once.
+
+```texish
+\usepackage{music}
+\usepackage{chords}
+\chordshape{G}{3 2 0 0 0 3}
+\chordshape{C}{x 3 2 0 1 0}
+
+\score[tab, key=G, time=3/4, capo=2, lyrics={A -- maz -- ing _ grace, how sweet the sound}]{
+  d4 | "G" g2 ( [ b8 g8 ] ) | b2 a4 | "C" g2 e4 | "G" d2
+}
+```
+
+Each number stands under its note, on the line of its string, and the thinnest string is the line on top. 0 is the open string, or with a
+capo the string at the capo. A note that is tied to the one before has its number in parentheses, for it is not struck again. The words stand
+between the staff and the tab. Rests, slurs and marks are on the staff alone.
+
+### The string
+
+The string and the fret are worked out. Who wants another string writes it before the note, or writes the string and the fret in
+place of the note:
+
+| Written | What it is |
+|---|---|
+| `g4` | a note as ever; its string is chosen |
+| `3g4` | the same on string 3, `1` for the thinnest string; an accidental stands after it, `2+c'4` |
+| `3/0:4` | string 3, fret 0, a quarter |
+| `3/0` | the same: a length that is left out is a quarter |
+| `2/1:8.>` | string 2, fret 1, a dotted eighth with an accent |
+
+A string that is not written is, in this order:
+
+1. for a note that is tied to the one before, the string of that one;
+2. the string on which the chord that was named last has this note, by its `\chordshape`, and the thinner one if two have it. This is what the
+   hand already holds, and it counts with `chordboxes=false` too;
+3. the string with the lowest fret.
+
+**Before the first chord name of a score, as in an upbeat, the lowest fret counts.** So it does after a name without a shape.
+
+The fret goes by the key, as the player does: in A, `f4` is played as F sharp, though no sharp is printed beside it. It goes by an accidental before it
+in the bar as well.
+
+On the staff a string and a fret are the note that they sound, so a score can be written from a tab, and without `tab` too. The note has the name that the key has
+for it. One that is not in the key is a sharp, or in a key with flats a flat, and has its sign. For another name write the note by
+its letter.
+
+```texish
+\score[tab, key=G, time=4/4]{3/0:4 2/0 1/0 1/3 | 2/1:2 2/2:2- | 2/2:1 ||}
+```
+
+### Strings and capo
+
+The tuning is written in the letters of the notes, from the thickest string to the thinnest: `e, a, d g b e'` for the guitar. Guitar music is written
+an octave over its sound, and the tuning as it is written. The tab has as many lines as the tuning has strings:
+
+```text
+\set musictuning {g c e a}
+\score[tab, tuning={d, a, d g b e'}]{…}
+```
+
+The first is for all scores from there on, a ukulele; the second for one score, a guitar whose thickest string is tuned down.
+
+`capo=3` prints "Capo 3" over the start of the first line. It changes nothing else: notes, names and frets are those of the shapes that the hand plays.
+
 ## Settings
 
 Set them after `\usepackage{music}` and before `\score`. A length in `em` goes by the type of the text, and a bare number is points.
@@ -253,6 +322,17 @@ Of the strums.
 | `musicstrumgap` | the least space between two strums; a beat with two of them has room for both, and the others of its line are as long | `0.6em` |
 | `musicstrumrise` | from the highest line of the staff to the foot of the strums, more over high notes | 0.6 times `musicgap` |
 | `musicstrumsep` | from the strums to the chord names or boxes over them | 0.6 times `musicgap` |
+
+Of the tab and the capo.
+
+| Name | What it is | Default |
+|---|---|---|
+| `musictuning` | the open strings, from the thickest to the thinnest | `e, a, d g b e'` |
+| `musictabgap` | from one line of the tab to the next | 1.5 times `musicgap` |
+| `musictabdrop` | the least space between the staff, or the words under it, and the tab | 2.5 times `musicgap` |
+| `musictabstyle` | style of the frets | `drawingstyle`, `\sffamily`, 1.9 times `musicgap` |
+| `musiccapostyle` | style of "Capo 3" | `musiclyricstyle` |
+| `musiccaponame` | the word itself, for another language: `\renewcommand{\musiccaponame}{Capodastre}` | `Capo` |
 
 ## Messages
 
@@ -332,6 +412,26 @@ A bass note whose string is not known. Write `5b4`, or give the chord a shape:
 \score: the bass note 'b4' needs its string, as in 5b4, or a chord with a \chordshape before it, whose lowest string it takes (line 1, column 1):
 ```
 
+A note on a string that is higher than it. Choose a thicker string, or leave the string out:
+
+```texish error
+\score[tab]{3e4}
+```
+
+```text
+\score: the note '3e4' is lower than string 3, which is 'g' where no finger is on it (line 1, column 1):
+```
+
+A mark or a tie straight after a fret. They come after a colon, as the length does, `3/0:>` or `3/0:4>`:
+
+```texish error
+\score[tab]{3/0>}
+```
+
+```text
+\score: the note '3/0>' needs its string and its fret, as in 2/1, and its length after a colon, as in 2/1:8 (line 1, column 1):
+```
+
 ## Beside LilyPond
 
 `comparison/` has short pieces written twice, for texish and for LilyPond, and a script that sets both and puts the pages under one
@@ -343,5 +443,5 @@ comparison/compare.zsh out new=$(which texish)
 
 ## What it does not do
 
-There is one voice on one staff: no chords of several heads, no second voice, no two staves joined for a piano. There are no
-triplets, no grace notes, no repeat signs, and no change of key, time or clef within a score. It makes no sound.
+There is one voice on one staff: no chords of several heads, no second voice, no two staves joined for a piano, and no tab
+without the staff over it. There are no triplets, no grace notes, no repeat signs, and no change of key, time or clef within a score. It makes no sound.
