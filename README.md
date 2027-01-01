@@ -85,7 +85,8 @@ These stand between the notes, each parted by spaces:
 | Written | What it is |
 |---|---|
 | `r4`, `r8` | a rest of that length |
-| `\|`, `\|\|` | a barline, and a double one |
+| `\|`, `\|\|`, `\|.` | a barline, a double one, and the one that ends a piece |
+| `\|:`, `:\|` | the beginning and the end of a [repeat](#repeats) |
 | `[ c8 d8 ]` | a beam that joins eighths or shorter notes |
 | `( c d e )` | a slur, under the notes if all their stems go up, else over them, with its ends by the heads |
 | `"G7"` | a chord name over the note that follows |
@@ -98,6 +99,23 @@ These stand between the notes, each parted by spaces:
   !p < c,4 e,4 g,4 c4 = | !f [ e8! d8! ] c4> r4 g,4- | g,2 c,2; ||
 }
 ```
+
+## Repeats
+
+`|:` stands where a repeat begins, and `:|` where it ends. Where one ends and the next begins, the two are printed as one sign. A
+plain, a double or a final barline beside them is not printed, so it may be written or left out.
+
+```texish
+\score[time=3/4, key=G]{
+  |: d4 g4 b4 | d'2. :| |: b4 a4 f4 | g2. :|
+}
+```
+
+A line that ends where a repeat begins ends with a plain barline, or with the double or final one that is written there, and the
+next begins with the sign, after its clef and key.
+
+A repeat may stand in the middle of a bar, which goes on after it. An upbeat may come before a repeat or at the beginning of it,
+and the bar that ends the repeat then lacks as much: `d | |: g2 a | g2 :|` and `|: d | g2 a | g2 :|` in 3/4.
 
 ## Words
 
@@ -344,4 +362,4 @@ comparison/compare.zsh out new=$(which texish)
 ## What it does not do
 
 There is one voice on one staff: no chords of several heads, no second voice, no two staves joined for a piano. There are no
-triplets, no grace notes, no repeat signs, and no change of key, time or clef within a score. It makes no sound.
+triplets, no grace notes, no first and second endings of a repeat, and no change of key, time or clef within a score. It makes no sound.

@@ -75,7 +75,7 @@ inNoTime(options: string) -> string =
 score(notes: string) -> Vector[PictureOp] = musicIn(s"\\score[time=none]{$notes}")
 
 // The straight lines drawn while `isWidth` is true of the width of the pen.
-private segmentsWhere(ops: Vector[PictureOp], isWidth: real -> bool) -> Vector[Segment]
+segmentsWhere(ops: Vector[PictureOp], isWidth: real -> bool) -> Vector[Segment]
   val found = Vector.newBuilder[Segment]()
   var width = 1.0
   for (op, next) in ops.zip(ops drop 1) do (op, next) match
