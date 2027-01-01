@@ -1,0 +1,239 @@
+module music
+
+// A tab with notes of its own under a staff, `tabnotes`: the melody is sung, and the guitar picks another part below it.
+import texish.layout.PictureOp
+
+import texish.testing.{assertNear, Label, labelsIn, opsOf}
+
+private val upperPart = "r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/0:8 2/3:8 1/3:8 ]"
+private val lowerPart = "6/3:2 4/0:2"
+private val picks = "p i m a p i m a"
+
+private val tabStemWidth = 1.04
+private val firstTabStep = 12.0
+
+private sungScore(notes: string, tab: string, options: string = "") -> string =
+  val more = if options contains "time=" then options else s"time=none, $options"
+  s"\\score[tabnotes={$tab}, $more]{$notes}"
+
+private sung(
+    notes: string,
+    tab: string,
+    options: string = "",
+    before: string = "",
+) -> Vector[PictureOp] = musicIn(before + sungScore(notes, tab, options))
+
+// The lines of the staff, and those of the tab, from the highest.
+private staffOf(ops: Vector[PictureOp]) -> Vector[real] = lineHeights(ops) take 5
+private tabOf(ops: Vector[PictureOp]) -> Vector[real] = lineHeights(ops) drop 5
+
+private tabNumbers(ops: Vector[PictureOp]) -> Vector[Label] =
+  labelsIn(ops)
+    .filter(label -> tabOf(ops).exists(y -> (y - label.middle.1).abs < 0.001))
+    .sortBy(_.middle.0)
+
+private sungPlaces(ops: Vector[PictureOp]) -> string =
+  tabNumbers(ops)
+    .map(n -> s"${tabOf(ops).indexWhere(y -> (y - n.middle.1).abs < 0.001) + 1}/${n.text}")
+    .mkString(" ")
+
+// The stems over the middle between the staff and the tab, and those under it.
+private partStems(ops: Vector[PictureOp], onStaff: bool) -> Vector[Segment] =
+  segmentsWhere(ops, w -> (w - tabStemWidth).abs < 0.000000001)
+    .filter(s -> s.isUpright and ((s.from.1 max s.to.1) > staffOf(ops).min - 2.0) == onStaff)
+
+@test("the notes are on the staff alone, and those of the tab and of the bass in the tab alone")
+sungParts()
+  val drawn = sung("g2 g4 a4 |", s"$upperPart |", s"bass={$lowerPart}")
+  assertEq(steps(staffOf(drawn)), [-8.0, -8.0, -8.0, -8.0])
+  assertEq(steps(tabOf(drawn)), Vector.fill(5, -firstTabStep))
+  val found = heads(drawn)
+  assertEq(found.map(h -> int((h.y - staffOf(drawn).min) / 4.0 + 0.5)), [2, 2, 3])
+  assertEq(stamped(drawn, gClef).length, 1)
+  assertEq(sungPlaces(drawn), "6/3 3/0 2/3 1/3 4/0 3/0 2/3 1/3")
+  // no rest and no beam is on the staff
+  for beam in beams(drawn) do assert(beam.from.1 < staffOf(drawn).min)
+  assertEq(beams(drawn).length, 2)
+
+@test("the stems on the staff are those of one voice, and at the tab each of two has its row")
+sungStems()
+  val drawn = sung("g2 b'4 a4 |", s"$upperPart |", s"bass={$lowerPart}")
+  val above = partStems(drawn, onStaff = true)
+  assertEq(above.length, 3)
+  // up from g and a, and down from b'
+  val found = heads(drawn)
+  assert((above(0).from.1 max above(0).to.1) > found(0).y + 20.0)
+  assert((above(1).from.1 min above(1).to.1) < found(1).y - 20.0)
+  val rows = partStems(drawn, onStaff = false)
+  val lines = tabOf(drawn)
+  val (over, under) = rows.partition(s -> (s.from.1 min s.to.1) > lines.max)
+  assertEq((over.length, under.length), (6, 2))
+  for stem in under do assert((stem.from.1 max stem.to.1) < lines.min)
+  // and they are clear of the staff
+  for stem in over do assert((stem.from.1 max stem.to.1) < staffOf(drawn).min - 10.0)
+  // without a bass the row is under the lines, as in tab alone
+  val single = sung("g2 b'4 a4 |", s"$upperPart |")
+  assertEq(partStems(single, onStaff = false).length, 6)
+  for stem in partStems(single, onStaff = false) do
+    assert((stem.from.1 max stem.to.1) < tabOf(single).min)
+
+@test("a number is in the middle under the note that is sung with it, and the barlines are in line")
+sungInLine()
+  for options in ["", s"bass={$lowerPart | 6/3:1}", "lyrics={When I sur -- vey}"] do
+    val drawn = sung("g2 g4 a4 | b1 ||", s"$upperPart | 1/3:1", options)
+    val found = heads(drawn)
+    val numbers = tabNumbers(drawn).map(_.middle.0)
+    for (head, i) in found.zipWithIndex do
+      val middle = head.x + 3.0
+      // each begins with a number or with a rest of the tab; the second g and the b have numbers
+      if options startsWith "bass" or i == 3 then
+        assert(numbers.exists(x -> (x - middle).abs < 0.001) or i == 1, s"$options $i")
+    val rules = barlines(drawn)
+    // two staves, each with its own: one rule at the bar and two at the end
+    assertEq(rules.length - 1, 6, options)
+    val (upper, lower) = rules.filter(_.from.0 > 1.0).partition(r -> r.to.1 > staffOf(drawn).min)
+    assertEq(upper.map(_.from.0), lower.map(_.from.0), options)
+    for rule in upper do assertNear(rule.from.1, staffOf(drawn).min - 0.4, 0.001)
+    for rule in lower do assertNear(rule.to.1, tabOf(drawn).max + 0.4, 0.001)
+
+@test("lines are broken for both parts together, over repeats, double bars and an upbeat")
+sungLines()
+  val notes = "d4 |: g2 g4 a4 | b2 a4 b4 || c'2 b4 a4 :| b2 b4 ||"
+  val tab = s"s4 | $upperPart | $upperPart | $upperPart | 2/3:4 1/3:2"
+  val bass = "s4 | 6/3:2 4/0:2 | 6/3:2 5/0:2 | 5/0:2 4/0:2 | 6/3:2 6/3:4"
+  val source = s"\\score[time=4/4, width=290, tabnotes={$tab}, bass={$bass}]{$notes}"
+  assertEq(warningsOf(source), [])
+  val lines = scoreBoxes(source).map(opsOf)
+  assertEq(lines.length, 4)
+  assertEq(lines.map(l -> heads(l).length), [4, 3, 3, 2])
+  assertEq(
+    lines.map(sungPlaces),
+    [
+      "6/3 3/0 2/3 1/3 4/0 3/0 2/3 1/3",
+      "6/3 3/0 2/3 1/3 5/0 3/0 2/3 1/3",
+      "5/0 3/0 2/3 1/3 4/0 3/0 2/3 1/3",
+      "2/3 6/3 1/3 6/3",
+    ],
+  )
+
+@test("a melody that holds or is silent lets the other part go on")
+sungHeld()
+  for notes in ["g1- | g1 ||", "r1 | g1 ||", "g1 | s1 ||"] do
+    val source =
+      sungScore(notes, s"$upperPart | $upperPart", s"time=4/4, bass={$lowerPart | $lowerPart}")
+    assertEq(warningsOf(source), [], notes)
+    val lines = scoreBoxes(source).map(opsOf)
+    assertEq(lines.map(l -> tabNumbers(l).length).sum, 16, notes)
+    for line in lines do
+      for step in steps(tabNumbers(line).map(_.middle.0)) do assert(step > 8.0, s"$notes $step")
+
+@test("words, names and dynamics go by the melody, and the letters by the tab")
+sungRows()
+  val drawn = sung(
+    "\"G\" !p g2 a4 b4 |",
+    s"$upperPart |",
+    s"bass={$lowerPart}, picking={$picks}, lyrics={vey the _}",
+  )
+  val texts = labelsIn(drawn)
+  val lines = tabOf(drawn)
+  val words = texts.filter(t -> ["vey", "the"] contains t.text)
+  assertEq(words.length, 2)
+  for word in words do assert(lines.max + 30.0 < word.y < staffOf(drawn).min)
+  assertNear(words(1).middle.0, heads(drawn)(1).x + 3.0, 7.0)
+  val letters = texts.filter(t -> t.y < lines.min and ["p", "i", "m", "a"].contains(t.text))
+  assertEq(letters.sortBy(_.middle.0).map(_.text).mkString(" "), picks)
+  for (letter, number) in letters.sortBy(_.middle.0).zip(tabNumbers(drawn)) do
+    assertNear(letter.middle.0, number.middle.0, 0.001)
+  // the dynamic is where it is without a tab
+  val alone = score("!p g2 a4 b4 |")
+  assertNear(
+    stamped(drawn, dynamicP)(0).y - staffOf(drawn).min,
+    stamped(alone, dynamicP)(0).y - footLine,
+    0.001,
+  )
+
+@test("the letters count only what begins in the tab")
+sungLetters()
+  assertEq(
+    warningsOf(sungScore("g4 a4 b4 c'4", "6/3:2 4/0:2", "picking={p p}")),
+    [],
+  )
+  val found = warningsOf(sungScore("g4 a4 b4 c'4", "6/3:2 4/0:2", "picking={p p p p}"))
+  assertEq(found.length, 1)
+  assert(found(0) contains "bar 1 of the picking has 4 entries", found(0))
+
+@test(
+  "a chord that is named over the melody says the strings, and each part has accidentals of its own"
+)
+sungStrings()
+  // also for what begins while the note under the name is held
+  assertEq(sungPlaces(sung("\"D\" a1", "d'4 d'4 d'2", before = tabShapes)), "3/7 3/7 3/7")
+  assertEq(
+    sungPlaces(sung("a2 \"D\" a2", "d'4 d'4 d'4 d'4", before = tabShapes)),
+    "2/3 2/3 3/7 3/7",
+  )
+  assertEq(sungPlaces(sung("+f4 f2. |", "f4 f4 f2 |")), "4/3 4/3 4/3")
+  assertEq(sungPlaces(sung("f1 |", "+f4 f4 nf2 |")), "4/4 4/4 4/3")
+  val drawn = sung("f2 g2 |", "+f4 f4 f2 |")
+  assertEq(stamped(drawn, sharpSign), [])
+  // the key counts for both
+  assertEq(sungPlaces(sung("g1 |", "f1 |", "key=G")), "4/4")
+  assertEq(sungPlaces(sung("g1 |", "d,1 |", "tuning={d, a, d g b e'}")), "6/0")
+
+@test("a slur of the tab is drawn on one string, over its row, and that of the melody on the staff")
+sungSlurs()
+  val drawn = sung("( g2 a2 ) |", "( 3/0:4 3/2:4 ) ( 3/0:4 2/1:4 ) |", "bass={( 6/3:2 6/1:2 )}")
+  val arcs = arcsOf(drawn).sortBy(_.span.0)
+  assertEq(arcs.length, 3)
+  assert(arcs(0).span.1 < tabOf(drawn).min, s"${arcs(0).span}")
+  assert(arcs(1).span.0 > tabOf(drawn).max + 20.0, s"${arcs(1).span}")
+  assert(arcs(1).span.1 < staffOf(drawn).min, s"${arcs(1).span}")
+  assert(arcs(2).span.1 > staffOf(drawn).min - 20.0, s"${arcs(2).span}")
+  // a tie in the tab is its parentheses
+  assertEq(sungPlaces(sung("g1 |", "3/0:2- 3/0:2 |")), "3/0 3/(0)")
+
+@test("tabnotes put the tab there by themselves, and alone they look as with tab beside them")
+sungSwitch()
+  val (by, beside) =
+    (sung("g2 a2 |", "6/3:2 4/0:2 |"), sung("g2 a2 |", "6/3:2 4/0:2 |", "tab"))
+  assertEq(tabOf(by).length, 6)
+  assertEq(s"$by", s"$beside")
+  // nothing in them is no part of its own
+  val none = musicIn(raw"\score[time=none, tabnotes={}]{g2 a2 |}")
+  assertEq(s"$none", s"${score("g2 a2 |")}")
+
+@test("a tab whose bars do not fit those of the notes is warned of as a bass is")
+sungBarWarnings()
+  for (options, tab, said) in [
+    ("time=2/4", "g2 | g4 | g2", "bar 2 of the tab lasts 1/4, and the time is 2/4"),
+    ("time=2/4", "g2 | g2", "the tab has 2 bars, and the notes have 3; the last has none"),
+    ("time=2/4", "g2", "the tab has 1 bar, and the notes have 3; the last 2 have none"),
+    (
+      "time=2/4",
+      "g2 | g2 | g2 | g2",
+      "the tab has 4 bars, and the notes have 3; what is over is left out",
+    ),
+  ] do
+    val found = warningsOf(s"\\score[$options, tabnotes={$tab}]{g2 | a2 | b2 ||}")
+    assertEq(found.length, 1, s"$tab: $found")
+    assert(found(0) contains s"\\score: $said", found(0))
+
+@test("what tabnotes cannot be is an error that says so")
+sungMessages()
+  for (options, said) in [
+    (
+      "tab, staff=false, tabnotes={g1}",
+      raw"with staff=false there is no staff for the notes, and tabnotes are for a tab under one; for tab alone write what the tab has as the notes of the score: \score[tab, staff=false]{…}",
+    ),
+    (
+      "tabnotes={\"G\" g1}",
+      "the tab has '\"G\"', which belongs among the notes: chord names, dynamics and hairpins stand there",
+    ),
+    ("tabnotes={| |}", "there are no notes in the tab"),
+    ("tabnotes={x4}", "'x4' is no note"),
+    ("tabnotes={c,1}", "the note 'c,1' is lower than every string of the tuning"),
+    ("tabnotes={3/0:1}, bass={3/2:1}", "'3/0:1' and '3/2:1' are both on string 3"),
+    ("tabnotes={[ 3/0:8 2/1:8}", "there is a [ with no ] after it"),
+  ] do
+    val failure = failureOf(s"\\score[$options]{g1}")
+    assert(failure contains s"\\score: $said", failure)
