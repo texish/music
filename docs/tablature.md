@@ -1,6 +1,6 @@
 # Tablature, pinches and more voices
 
-The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) the second, the tab staff, is built. The words
+The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) the first three are built: repeat signs, the tab staff, and tab alone. The words
 "today" and "now" mean version 1.3.1, which has one voice on one staff.
 
 ## In short
@@ -273,6 +273,12 @@ stands to the right of the stem at its foot, by the tab; that of a whole note fo
 stems of its voice, never among the numbers, where at the same moment another voice may have one. The whole and the half rest have
 there the short line that the font has for them outside a staff, U+E4F4 and U+E4F5.
 
+The row begins 0.6 times `musicgap` past a number on the outermost string. A whole stem is 3.5 long, as in a staff, and all of them are longer where
+a flag, the bars of a beam, or a rest under a beam need it, so that they end on one line; the edge of a beam is on that line too. `musicRowPlan` reckons a row outwards from the lines, by
+`msUpOf` on either side, so that the notes can have one over the tab when there is a bass.
+
+A tie is not drawn: the parentheses say it. Articulations and fermatas are over the lines, and over a slur; between the lines they could be taken for part of a number.
+
 ## How it fits into the package
 
 ### Places and moments
@@ -376,6 +382,7 @@ Errors, where what is written cannot be set:
 | Written | Message |
 |---|---|
 | `\score[staff=false]{g4}` | `\score: there is neither a staff nor a tab: write tab too, for tab alone` |
+| `3s4` | `\score: '3s4' has a string, and no string sounds in s, which is time without a sign` |
 | `7g4` | `\score: the note '7g4' is on string 7, and there are 6` |
 | `3/0:5` | as now: `the note '3/0:5' has the length 5, and a length is 1, 2, …` |
 | `3/x`, `3/` | `\score: the note '3/x' needs its string and its fret, as in 2/1, and its length after a colon, as in 2/1:8` |

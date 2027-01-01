@@ -289,7 +289,11 @@ strumHeights()
   val high = strummed("d d", "e c''")
   assertNear(foot(high) - heads(high)(1).y, 4.0 + 0.6 * 8.0, 0.001)
   // the end of a stem at the side of the arrow is half a space under it; and a beam under it
-  assertNear(foot(strummed("d d", "a a")), uprightLines(score("a a")).map(_.to.1).max + 0.5 * 8.0, 0.001)
+  assertNear(
+    foot(strummed("d d", "a a")),
+    uprightLines(score("a a")).map(_.to.1).max + 0.5 * 8.0,
+    0.001,
+  )
   val beamed = strummed("d8 d8", "[ a8 a8 ]")
   assert(foot(beamed) >= beams(beamed)(0).from.1 + beamWidth / 2.0 + 0.6 * 8.0 - 0.001)
   // what no strum is over does not lift them

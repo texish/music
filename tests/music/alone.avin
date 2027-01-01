@@ -1,0 +1,314 @@
+module music
+
+// A tab without the staff over it, `[tab, staff=false]`: its lines, its signs, and the rhythm in a row under it.
+import texish.layout.PictureOp
+
+import texish.testing.{arcsIn, assertNear, Label, labelsIn, opsOf, stampsIn, using}
+
+private val rowWholeRest = 0xe4f4
+private val rowHalfRest = 0xe4f5
+private val restQuarter = 0xe4e5
+private val restEighth = 0xe4e6
+private val tabSign = 0xe06d
+
+// The width of a stem, and how long a whole one is where no flag or beam needs more.
+private val stemWidth = 1.04
+private val wholeStem = 28.0
+
+private alone(notes: string, options: string = "", before: string = "") -> Vector[PictureOp] =
+  musicIn(s"$before\\score[tab, staff=false]${inNoTime(options)}{$notes}")
+
+private strings(ops: Vector[PictureOp]) -> Vector[real] =
+  levelLines(ops).filter(_.from.0 == 0.0).map(_.from.1).distinct.sorted.reverse
+
+// The numbers on the strings, each by its middle, from left to right.
+private numbers(ops: Vector[PictureOp]) -> Vector[Label] =
+  val lines = strings(ops)
+  labelsIn(ops).filter(label -> lines.exists(y -> (y - label.middle.1).abs < 0.001))
+
+private numbered(ops: Vector[PictureOp]) -> string =
+  val lines = strings(ops)
+  numbers(ops)
+    .map(n -> s"${lines.indexWhere(y -> (y - n.middle.1).abs < 0.001) + 1}/${n.text}")
+    .mkString(" ")
+
+// The stems from left to right, as the place of each, where it begins, and where it ends.
+private stems(ops: Vector[PictureOp]) -> Vector[(real, real, real)] =
+  segmentsWhere(ops, w -> (w - stemWidth).abs < 0.000000001)
+    .filter(_.isUpright)
+    .map(s -> (s.from.0, s.from.1 max s.to.1, s.from.1 min s.to.1))
+
+@test("a tab alone has its lines, the sign TAB and the time, and neither staff, clef nor key")
+aloneSigns()
+  val drawn = alone("f b |", "[key=A, time=3/4]")
+  assertEq(steps(strings(drawn)), [-12.0, -12.0, -12.0, -12.0, -12.0])
+  assertEq(stamped(drawn, tabSign).length, 1)
+  assertEq(stamped(drawn, gClef, sharpSign), [])
+  assertEq(heads(drawn), [])
+  // the key counts for the frets
+  assertEq(numbered(drawn), "4/4 2/0")
+  // the time is about the middle of the lines, past the sign
+  val figures = timeFigures(drawn)
+  val middle = (strings(drawn).max + strings(drawn).min) / 2.0
+  assertEq(figures.length, 2)
+  assertNear(figures.map(_.y).sum / 2.0, middle, 0.001)
+  assert(figures(0).x > stamped(drawn, tabSign)(0).x + 6.0)
+
+@test("the barlines of a tab alone are as high as its lines, and none is at its left end")
+aloneBarlines()
+  val drawn = alone("g b | a ||")
+  val rules = barlines(drawn)
+  assertEq(rules.length, 3)
+  for rule in rules do
+    assertNear(rule.from.1, strings(drawn).min - 0.4, 0.001)
+    assertNear(rule.to.1, strings(drawn).max + 0.4, 0.001)
+
+@test("a quarter has a whole stem under the lines, a half note half of one, and a whole note none")
+aloneStems()
+  val drawn = alone("6/3:4 1/0:2 3/2:1 b2")
+  val (found, notes) = (stems(drawn), numbers(drawn))
+  assertEq(found.length, 3)
+  for ((x, top, _), note) in found.zip([notes(0), notes(1), notes(3)])
+    assertNear(x, note.middle.0, 0.001)
+    // three fifths of a space under a number on the lowest line
+    assertNear(top, notes(0).middle.1 - notes(0).box.ascent / 2.0 - 4.8, 0.2)
+    assertNear(top, found(0).1, 0.001)
+  for ((_, top, end), wanted) in found.zip([wholeStem, wholeStem / 2.0, wholeStem / 2.0]) do
+    assertNear(top - end, wanted, 0.001)
+
+@test("stems, flags and beams are all under the lines, whatever string a note is on")
+nothingCrossesNumbers()
+  val drawn = alone("g''8 g'16 [ e'8 e,16 e'16 ] e,4 ( g''2 e,2 )")
+  val lowest = strings(drawn).min
+  for (_, top, _) in stems(drawn) do assert(top < lowest - 4.0)
+  for beam in beams(drawn) do assert(beam.from.1 < lowest - 4.0)
+  for flag in stamped(drawn, flagEighthDown, flagSixteenthDown) do assert(flag.y < lowest - 4.0)
+  assertEq(stamped(drawn, flagEighthDown, flagSixteenthDown).length, 2)
+  assertEq(stamped(drawn, flagEighthUp, flagSixteenthUp), [])
+
+@test("a beam is level, its edge is where the other stems end, and its second bar is nearer to the lines")
+levelBeams()
+  val drawn = alone("g4 [ e,8 g'16 a16 ]")
+  val (found, drawnBeams) = (stems(drawn), beams(drawn))
+  assertEq(drawnBeams.length, 2)
+  for beam in drawnBeams do assert(beam.isLevel)
+  assertNear(drawnBeams(0).from.1 - beamWidth / 2.0, found(0).2, 0.001)
+  assertNear(drawnBeams(1).from.1 - drawnBeams(0).from.1, 6.0, 0.001)
+  // from the middle of the first stem to that of the last, with half a stem on each side
+  assertNear(drawnBeams(0).from.0, found(1).0 - stemWidth / 2.0, 0.001)
+  assertNear(drawnBeams(0).to.0, found(3).0 + stemWidth / 2.0, 0.001)
+  assertNear(drawnBeams(1).from.0, found(2).0 - stemWidth / 2.0, 0.001)
+  assertEq(arcsOf(drawn), [])
+
+@test(
+  "all whole stems grow where a beam of many bars needs it, and a half note's is half of them still"
+)
+longStems()
+  val found = stems(alone("g4 [ g32 a32 ] g2")).map((_, top, end) -> top - end)
+  assertNear(found(0), 32.0, 0.001)
+  // a stem goes to the middle of its beam
+  assertNear(found(1), 30.0, 0.001)
+  assertNear(found(3), 16.0, 0.001)
+
+@test("a dot is beside the stem at its end by the lines, past a flag, and beside the number of a whole note")
+aloneDots()
+  val drawn = alone("g2. a8. b1.")
+  val (dots, found) = (stamped(drawn, augmentationDot), stems(drawn))
+  assertEq(dots.length, 3)
+  assert(0.0 < dots(0).x - found(0).0 < 4.0)
+  assert(dots(1).x - found(1).0 > 6.0)
+  for i in 0..1 do assert(found(i).1 - 10.0 < dots(i).y < found(i).1)
+  val whole = numbers(drawn)(2)
+  assert(dots(2).x > whole.x + whole.box.width)
+  assertNear(dots(2).y, whole.middle.1, 0.001)
+  // the line of the string goes on past the dot
+  val pieces = levelLines(drawn).filter(s -> (s.from.1 - strings(drawn)(1)).abs < 0.001)
+  assertNear(pieces.last.from.0, dots(2).x + 6.0 + 2.0, 0.001)
+
+@test("rests are in the row of the stems, and a whole and a half rest have a line of their own")
+aloneRests()
+  val drawn = alone("r1 | r2 r4 r8 g4")
+  val rests = stampsIn(drawn)
+    .filter(s -> rowWholeRest <= s.code <= rowHalfRest or restWhole <= s.code <= restShortest)
+  assertEq(rests.map(_.code), [rowWholeRest, rowHalfRest, restQuarter, restEighth])
+  val (_, top, end) = stems(drawn)(0)
+  for rest in rests do assertNear(rest.y, (top + end) / 2.0, 0.001)
+  assertEq(numbered(drawn), "3/0")
+  // a whole rest alone in its bar is in the middle of it
+  val bar = barlines(drawn)(0).from.0
+  assert(rests(0).x > stamped(drawn, tabSign)(0).x + 20.0)
+  assert(rests(0).x + 6.0 < bar)
+  // a staff keeps the rests that it has
+  assertEq(stamped(score("r1 | r2"), rowWholeRest, rowHalfRest), [])
+
+@test("a rest under a beam is between the lines and the beam")
+aloneRestInBeam()
+  val drawn = alone("[ g8 r16 a16 b8 ]")
+  val rest = stamped(drawn, 0xe4e7)(0)
+  val edge = beams(drawn).map(_.from.1).min + beamWidth / 2.0
+  assert(rest.y - 2.0 > edge)
+  assert(rest.y + 8.0 <= stems(drawn)(0).1 + 0.001)
+
+@test("time without a sign has nothing in the row")
+aloneSilentTime()
+  val drawn = alone("s8 [ g8 s8 a8 ] s1 g")
+  assertEq(numbered(drawn), "3/0 3/2 3/0")
+  assertEq(stems(drawn).length, 3)
+  assertEq(stampsIn(drawn).filter(s -> restWhole <= s.code <= restShortest), [])
+
+@test("a slur is over its numbers, and a tie is the parentheses alone")
+aloneSlurs()
+  for notes in ["( g4 b4 g4 )", "( 6/1:4 5/0:4 )", "( 3/12:16 3/14:16 3/12:16 )", "( g1 a1 )"]
+    val drawn = alone(notes)
+    val arcs = arcsOf(drawn)
+    assertEq(arcs.length, 1, notes)
+    for number in numbers(drawn)
+      val over = arcs(0).points.minBy(p -> (p.0 - number.middle.0).abs)
+      assert(over.1 > number.y + number.box.ascent, notes)
+  val tied = alone("g2- | g4 a4")
+  assertEq(arcsOf(tied), [])
+  assertEq(numbered(tied), "3/0 3/(0) 3/2")
+
+@test("a tie between two strings with the note is no mistake")
+tiedToOtherString()
+  for staff in ["true", "false"] do
+    assertEq(warningsOf(s"\\score[tab, staff=$staff, time=none]{3g4- 4g4}"), [])
+    assertEq(warningsOf(s"\\score[tab, staff=$staff, time=none]{3g4- 3a4}").length, 1)
+
+@test("articulations and fermatas are over the lines, and over a slur")
+aloneMarks()
+  val drawn = alone("e,4>! g'4; ( g'4> g'4> )")
+  val top = strings(drawn).max
+  val accents = stamped(drawn, accentAbove, accentBelow)
+  assertEq(accents.map(_.code).distinct, [accentAbove])
+  for accent in accents do assert(accent.y > top + 2.0)
+  assert(stamped(drawn, fermataAbove)(0).y > top + 4.0)
+  for accent in accents drop 1 do assert(accent.y > accents(0).y - 7.2)
+
+@test("under the row are the dynamics, and under them the words")
+aloneUnderRow()
+  val drawn = alone("!p g4 [ a8 b8 ] < g2 a =", "[lyrics=one two three four five]")
+  val row = beams(drawn)(0).from.1 - beamWidth / 2.0
+  val letter = stamped(drawn, dynamicP)(0)
+  val words = labelsIn(drawn).filter(_.text startsWith "t")
+  assert(letter.y + 8.0 < row)
+  for pin in hairpins(drawn) do assert(pin.from.1 max pin.to.1 < row)
+  assertEq(words.length, 2)
+  for word in words do assert(word.y + word.box.ascent < letter.y)
+  // without dynamics the words are clear of the row, and rests have the same row as stems
+  for notes in ["g4 a", "r4 a", "[ g8 a8 ]"]
+    val sung = alone(notes, "[lyrics=one two]")
+    val word = labelsIn(sung).find(_.text == "one").get
+    assert(word.y + word.box.ascent < stems(sung).map(_.2).min, notes)
+
+@test("chord names, boxes, strums and the capo count from the first string")
+aloneOverLines()
+  val shapes = raw"\usepackage{chords}\chordshape{G}{3 2 0 0 0 3}"
+  for options in ["", "[chordboxes]"]
+    val drawn = alone("\"G\" 1/3:4 a", options, shapes)
+    val name = labelsIn(drawn).find(_.y > strings(drawn).max + 4.0).get
+    val top = numbers(drawn)(0)
+    assert(name.y > top.y + top.box.ascent, options)
+  val struck = alone("\"G\" 1/3:4 a", "[strums=d u]", shapes)
+  val feet = segments(struck)
+    .filter(s -> s.from.1 > strings(struck).max and not s.isUpright and not s.isLevel)
+  assertEq(feet.length, 2)
+  assert(feet.forall(s -> s.to.1 > strings(struck).max + 4.0))
+  val capo = alone("g", "[capo=3]")
+  val said = labelsIn(capo).find(_.text == "Capo 3").get
+  assertEq(said.x, 0.0)
+  assert(said.y > strings(capo).max)
+
+@test("the dots of a repeat are beside the middle of a tab alone")
+aloneRepeat()
+  val drawn = alone("|: g :|")
+  val lines = strings(drawn)
+  val middle = (lines.max + lines.min) / 2.0
+  val dots = arcsIn(drawn).map((_, y, _) -> y - middle)
+  assertEq(dots.length, 4)
+  for (at, wanted) in dots.zip([-12.0, 12.0, -12.0, 12.0]) do assertNear(at, wanted, 0.001)
+
+@test("the numbers stand where they stand under a staff without signs")
+sameColumns()
+  for notes in ["c d8 e16 f | g a. b", "g8 r8 g8 s8 | c'1", "3/12:16- 3/12:16 3/12:16"]
+    val both = labelsIn(tabbedFor(notes)).map(_.x)
+    for (a, b) in both.zip(numbers(alone(notes)).map(_.x)) do assertNear(a, b, 0.001)
+
+private tabbedFor(notes: string) -> Vector[PictureOp] =
+  musicIn(s"\\score[tab, time=none]{$notes}")
+
+@test("a tab alone is broken into lines, each with its lines, its sign and its row")
+aloneLines()
+  val source =
+    "\\score[tab, staff=false, time=2/4, width=150]{g2 | ( a4 b4 | b2- | b2 ) | 3g2 | a2 | g4 g4 | b2 ||}"
+  val pictures = scoreBoxes(source).map(opsOf)
+  assert(pictures.length > 1)
+  for ops in pictures do
+    assertEq(strings(ops).length, 6)
+    assertEq(stamped(ops, tabSign).length, 1)
+    assertEq(stems(ops).length, numbers(ops).length)
+  assertEq(
+    pictures.map(numbered).mkString(" "),
+    "3/0 3/2 2/0 2/0 2/(0) 3/0 3/2 3/0 3/0 2/0",
+  )
+
+@test(
+  "two lines of a hymn as scores after one another, the second in no time, are each as by itself"
+)
+aloneHymn()
+  val first =
+    "\\score[tab, staff=false, time=3/4, key=G, lyrics={A -- maz -- ing _ grace, how sweet the sound}]{d4 | \"G\" g2 ( [ b8 g8 ] ) | b2 a4 | \"C\" g2 e4 | \"G\" d2}"
+  val second =
+    "\\score[tab, staff=false, time=none, key=G, lyrics={that saved a _ wretch like me! _}]{d4 | \"G\" g2 ( [ b8 g8 ] ) | b2 a4 | \"D\" d'2.- | d'2 ||}"
+  val both = scoreBoxes(s"$first\\par $second").map(opsOf)
+  assertEq(both.length, 2)
+  assertSame(both(0), musicIn(first))
+  assertSame(both(1), musicIn(second))
+  for source in [first, second] do assertEq(warningsOf(source), [])
+  assertEq(numbered(both(0)), "4/0 3/0 2/0 3/0 2/0 3/2 3/0 4/2 4/0")
+  assertEq(numbered(both(1)), "4/0 3/0 2/0 3/0 2/0 3/2 2/3 2/(3)")
+  assertEq(timeFigures(both(0)).length, 2)
+  assertEq(timeFigures(both(1)), [])
+  // half notes in both have half stems
+  for ops in both
+    val lengths = stems(ops).map((_, top, end) -> top - end)
+    assertNear(lengths(1), lengths(0) / 2.0, 0.001)
+
+@test("few strings and lines that are far apart have room for the sign and the time")
+aloneStrings()
+  val ukulele = alone("c 4g a", "[tuning={g c e a}]")
+  assertEq(strings(ukulele).length, 4)
+  assertEq(numbered(ukulele), "3/0 4/0 1/0")
+  for (options, before) in [
+    ("[tuning={g c}, time=3/4]", ""),
+    ("[time=3/4]", raw"\set musictabgap {30}"),
+  ]
+    val whole =
+      scoreBoxes(s"$before\\score[tab, staff=false]$options{c'4 d'4 e'4 ||}")(0)
+    val drawn = opsOf(whole)
+    val sign = stampsIn(drawn)(0)
+    assert(sign.x >= 4.0 - 0.001)
+    assert(timeFigures(drawn)(0).x > sign.x + 6.0)
+    for figure in timeFigures(drawn) do assert(0.0 <= figure.y - 2.0 <= whole.ascent)
+
+@test("a score has a staff unless it says otherwise, and needs a staff or a tab")
+staffOption()
+  assertSame(musicIn(raw"\score[staff]{g b}"), musicIn(raw"\score{g b}"))
+  assertSame(musicIn(raw"\score[tab, staff=true]{g b}"), musicIn(raw"\score[tab]{g b}"))
+  for (source, said) in [
+    (
+      "[staff=false]{g4}",
+      "there is neither a staff nor a tab: write tab too, for tab alone",
+    ),
+    (
+      "[tab=false, staff=false]{g4}",
+      "there is neither a staff nor a tab: write tab too, for tab alone",
+    ),
+    ("[tab, staff=maybe]{g}", "staff is true or false, not 'maybe'"),
+    ("[tab, staff=false]{3r4}", "the rest '3r4' has a string, and no string sounds in a rest"),
+    ("[tab, staff=false]{c,4}", "the note 'c,4' is lower than every string of the tuning"),
+    ("[tab, staff=false]{[ c4 c8 ]}", "the note 'c4' in a beam has the length 4"),
+    ("[tab, staff=false]{g,&b4}", "the note 'g,&b4' has '&' in it, which means nothing there"),
+  ] do
+    val failure = failureOf(s"\\score$source")
+    assert(failure contains s"\\score: $said", s"$source: $failure")

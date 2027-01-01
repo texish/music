@@ -1,7 +1,7 @@
 # music
 
 The package `music` sets staff notation: a melody, with words under it and chord names over it. For the guitar it can have chord
-boxes and strums over it, and a tab under it.
+boxes and strums over it, and a tab under it or in its place.
 
 ```text
 \usepackage{music}
@@ -43,6 +43,7 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | `chordboxes` | a [chord box](#chord-boxes) in place of each chord name | `musicchordboxes` |
 | `strums` | a row of [strums](#strums) over the staff | none |
 | `tab` | a [tab staff](#tablature) under the staff | `false` |
+| `staff` | the staff; `[tab, staff=false]` is [tab alone](#tab-alone) | `true` |
 | `tuning` | the open strings, from the thickest to the thinnest | `musictuning` |
 | `capo` | the fret of the capo, `capo=3`, printed at the start | none |
 
@@ -272,6 +273,35 @@ its letter.
 \score[tab, key=G, time=4/4]{3/0:4 2/0 1/0 1/3 | 2/1:2 2/2:2- | 2/2:1 ||}
 ```
 
+### Tab alone
+
+`staff=false` beside `tab` leaves out the staff. What the staff says of the time is then under the lines of the tab:
+
+```texish
+\usepackage{music}
+\usepackage{chords}
+\chordshape{G}{3 2 0 0 3 3}
+\chordshape{C}{x 3 2 0 1 0}
+
+\score[tab, staff=false, key=G, time=4/4, chordboxes]{
+  "G" r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/0:8 2/3:8 1/3:8 ] | "C" 2/1:4 1/0 2/1:2 | "G" 1/3:1 ||
+}
+```
+
+| Length | Under the number |
+|---|---|
+| whole | nothing |
+| half | a stem of half the length |
+| quarter | a whole stem |
+| eighth and shorter | a whole stem with a flag, or a beam, which is level |
+
+A dot stands beside the stem, at its end by the lines, and that of a whole note beside the number. Rests are in the row of the stems; a whole and a half rest have
+a short line of their own there, from which the one hangs and on which the other stands. Where a rest would be in the way, write `s8`, which takes the time and prints nothing.
+
+A slur is over its numbers. A tie is not drawn, for the parentheses of the next number say it. Accents and other marks are over the lines. Dynamics
+and then words are under the row of the stems; names, boxes, strums and the capo are over the first string, and repeats are as in a staff. The time is printed,
+and the key is not, but it counts for the frets: `key=A` belongs there as it does over a staff.
+
 ### Strings and capo
 
 The tuning is written in the letters of the notes, from the thickest string to the thinnest: `e, a, d g b e'` for the guitar. Guitar music is written
@@ -431,6 +461,16 @@ A bass note whose string is not known. Write `5b4`, or give the chord a shape:
 \score: the bass note 'b4' needs its string, as in 5b4, or a chord with a \chordshape before it, whose lowest string it takes (line 1, column 1):
 ```
 
+Neither a staff nor a tab:
+
+```texish error
+\score[staff=false]{g4}
+```
+
+```text
+\score: there is neither a staff nor a tab: write tab too, for tab alone (line 1, column 1):
+```
+
 A note on a string that is higher than it. Choose a thicker string, or leave the string out:
 
 ```texish error
@@ -462,5 +502,4 @@ comparison/compare.zsh out new=$(which texish)
 
 ## What it does not do
 
-There is one voice on one staff: no chords of several heads, no second voice, no two staves joined for a piano, and no tab
-without the staff over it. There are no triplets, no grace notes, no first and second endings of a repeat, and no change of key, time or clef within a score. It makes no sound.
+There is one voice on one staff: no chords of several heads, no second voice, and no two staves joined for a piano. There are no triplets, no grace notes, no first and second endings of a repeat, and no change of key, time or clef within a score. It makes no sound.

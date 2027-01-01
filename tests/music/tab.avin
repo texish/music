@@ -133,6 +133,10 @@ fretNames()
   assertEq(named("Eb"), "ne f -g g a na b nb c -d d e ne")
   assertEq(named("F#"), "ne e f ng g na a b nc c nd d ne")
 
+@test("a slur keeps clear of the sign of a fret as of a sign that is written")
+slurOverFretSign()
+  assertSame(score("( e 2/2:4 e )"), score("( e +c'4 e )"))
+
 @test("a fret has a sign after another of its step in the bar, and none where it goes on")
 fretSigns()
   signs(notes: string, key: string = "C") -> Vector[int] =
@@ -145,7 +149,7 @@ fretSigns()
 
 @test("the lines of a tab are as many as the strings, a gap and a half apart, under the staff")
 lines()
-  val drawn = tabbed("g b |")
+  val drawn = tabbed("g a |")
   val all = lineHeights(drawn)
   val wanted = [8.0, 8.0, 8.0, 8.0, tabDrop, tabGap, tabGap, tabGap, tabGap, tabGap]
   assertEq(all.length, 11)
@@ -284,7 +288,8 @@ clearOfNotes()
   val beamed = tabbed("[ g8 d'8 g'8 ]")
   val edge = beams(beamed).map(b -> (b.from.1 min b.to.1) - beamWidth / 2.0).min
   assert(edge < lineHeights(beamed)(4))
-  assertNear(edge - tabLines(beamed)(0), tabDrop, 0.001)
+  // its corner is half a stem past the middle of the last one, where the beam is a little lower
+  assertNear(edge - tabLines(beamed)(0), tabDrop, 0.2)
   assert(staffToTab("!f g a") > tabDrop + 20.0)
 
 @test("the notes stand where they stand without a tab, unless wide numbers meet")
@@ -423,7 +428,8 @@ messages()
 
 @test("an option that the package does not have is an error beside a tab")
 unknownOptions()
-  for option in ["staff=false", "bass={g,1}", "inner={g1}", "picking=p"] do
-    val name = option.takeWhile(_ != '=')
-    val failure = failureOf(s"\\score[tab, $option]{g}")
-    assert(failure contains s"\\score: unknown option '$name'", failure)
+  for option in ["bass={g,1}", "inner={g1}", "picking=p"] do
+    for staves in ["tab", "tab, staff=false"] do
+      val name = option.takeWhile(_ != '=')
+      val failure = failureOf(s"\\score[$staves, $option]{g}")
+      assert(failure contains s"\\score: unknown option '$name'", failure)
