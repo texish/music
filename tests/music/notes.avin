@@ -272,12 +272,54 @@ emptyScore()
   done.read(raw"\usepackage{music}\score[time=none]{}")
   assertEq(done.failure.0, raw"\score: there are no notes in it")
 
+@test("time without a sign takes its room and prints nothing")
+silentTime()
+  val drawn = score("g4 s8 a8 s2. b4")
+  assertEq(heads(drawn).length, 3)
+  assertEq(stampsIn(drawn).filter(s -> restWhole <= s.code <= restShortest), [])
+  // what is after it stands where it would after a note as long
+  assertEq(heads(score("s4 g s2 a")).map(_.x), [1, 3].map(i -> heads(score("c4 g c2 a"))(i).x))
+  assertEq(using("music", raw"\score[time=3/4]{s8 g8 s2 | s2. | g2. ||}").warnings, [])
+  val short = using("music", raw"\score[time=3/4]{g2. | s2 | g2. ||}").warnings
+  assertEq(short.length, 1)
+  assert(short(0) contains raw"\score: bar 2 lasts 2/4, and the time is 3/4", short(0))
+
+@test("time without a sign has a chord name over it, and no syllable and no dynamic")
+aroundSilentTime()
+  assertEq(chordNames(score("g \"C\" s4 a")).length, 1)
+  val sung = musicIn(raw"\score[time=none, lyrics=one two]{s4 g s4 a}")
+  val words = labelsIn(sung)
+  assertEq(words.map(_.text), ["one", "two"])
+  for (word, head) in words.zip(heads(sung)) do
+    assertNear(word.x + word.box.width / 2.0, head.x + 3.0, 0.001)
+  val loud = score("!f s4 g")
+  assertNear(stamped(loud, dynamicF)(0).x, heads(loud)(0).x, 0.001)
+
+@test("a beam goes on over time without a sign, and keeps clear of nothing there")
+silentInBeam()
+  val (silent, rest) = (score("[ g8 s8 a8 ]"), score("[ g8 r8 a8 ]"))
+  assertEq(beams(silent).length, 1)
+  assertEq(stampsIn(rest).length, stampsIn(silent).length + 1)
+  assertEq(beams(score("[ g16 s16 a16 ]")).length, beams(score("[ g16 r16 a16 ]")).length)
+
+@test("time without a sign has a length and a dot, and neither a string nor a mark")
+badSilentTime()
+  for (note, said) in [
+    ("s3", "the note 's3' has the length 3"),
+    ("s4-", "the note 's4-' has '-' in it, which means nothing there"),
+    ("s4;", "the note 's4;' has ';' in it, which means nothing there"),
+    ("s,4", "the note 's,4' has ',' in it, which means nothing there"),
+    ("3s4", "'3s4' has a string, and no string sounds in s, which is time without a sign"),
+  ] do
+    val failure = attempted("music", s"\\score{$note}").failure.0
+    assert(failure contains s"\\score: $said", failure)
+
 @test("what is wrong with a note is said of the note, at the score")
 badNotes()
   problem(notes: string) -> (string, string) =
     attempted("music", s"text \\score[time=none]{$notes}").failure
   val noLetter =
-    "is no note: after its accidental, if it has one, comes a letter from a to g, or r for a rest"
+    "is no note: after its accidental, if it has one, comes a letter from a to g, or r for a rest, or s for time without a sign"
   assertEq(problem("d_").0, raw"\score: the note 'd_' has '_' in it, which means nothing there")
   assertEq(
     problem("c4 d4x e").0,

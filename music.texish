@@ -36,7 +36,7 @@
 //   - > ! = * ;  an articulation, drawn on the side away from the stem — accent, staccato, tenuto, marcato,
 //              fermata (several may follow, and they stack outward)
 //   - -        a tie: this note is joined by a curve to the next, which should be the same pitch (so c-c)
-// `r` is a rest and `|` a barline; `||` is a double one, `|.` ends a piece, and `|:` and `:|` begin and end a repeat. `[` and `]` bracket a run of notes joined by one beam instead of flags,
+// `r` is a rest, `s` is time in which nothing is printed, and `|` is a barline; `||` is a double one, `|.` ends a piece, and `|:` and `:|` begin and end a repeat. `[` and `]` bracket a run of notes joined by one beam instead of flags,
 // eighths or shorter, and `( )` bracket a run under one slur, which may begin and end within a beam. Expression
 // marks set below the staff are their own tokens: a token beginning `!` is a dynamic built from the marks that
 // follow (`!p`, `!mf`, `!ff`, `!sfz`); `<` opens a crescendo hairpin and `>` a diminuendo, each closed by `=`,
@@ -114,7 +114,7 @@
 \newcommand{\musicNoNotes}{\error{\textbackslash{}score: there are no notes in it}}
 
 // The mistakes of a note, which is named as it was written.
-\newcommand{\musicNoLetter}{\error{\textbackslash{}score: '\msTok' is no note: after its accidental, if it has one, comes a letter from a to g, or r for a rest}}
+\newcommand{\musicNoLetter}{\error{\textbackslash{}score: '\msTok' is no note: after its accidental, if it has one, comes a letter from a to g, or r for a rest, or s for time without a sign}}
 \newcommand{\musicNoMark}[c]{\error{\textbackslash{}score: the note '\msTok' has '\c' in it, which means nothing there}}
 \newcommand{\musicNoLength}{\error{\textbackslash{}score: the note '\msTok' has the length \msDur, and a length is 1, 2, 4, 8, 16, 32, 64 or 128}}
 
@@ -123,6 +123,7 @@
 \newcommand{\musicOffStrings}{\error{\textbackslash{}score: the note '\msTok' is on string \the{msString}, and \if {size(msOpen) = 1}there is 1\else there are \the{size(msOpen)}\fi}}
 \newcommand{\musicOffNeck}[tok, fret]{\error{\textbackslash{}score: the note '\tok' is on fret \fret, and a neck has 24 at most}}
 \newcommand{\musicRestString}{\error{\textbackslash{}score: the rest '\msTok' has a string, and no string sounds in a rest}}
+\newcommand{\musicSilentString}{\error{\textbackslash{}score: '\msTok' has a string, and no string sounds in s, which is time without a sign}}
 \newcommand{\musicUnderString}[tok, string, open]{\error{\textbackslash{}score: the note '\tok' is lower than string \string, which is '\open' where no finger is on it}}
 \newcommand{\musicUnderAll}[tok]{\error{\textbackslash{}score: the note '\tok' is lower than every string of the tuning}}
 \newcommand{\musicNoTuning}[tok]{\error{\textbackslash{}score: '\tok' in the tuning is no note; the strings are named from the thickest to the thinnest, as e, a, d g b e'}}
@@ -860,7 +861,7 @@
       \musicNote{\tok}
       // A sung note takes its syllable (a rest takes none, and ends one that is held), and a note or rest the chord
       // name waiting for it.
-      \if {msLyr = 1}\if {msLetter = "r"}\musicLyricExtend\else\musicLyricNote \fi\fi
+      \if {msLyr = 1}\if {msLetter in "rs"}\musicLyricExtend\else\musicLyricNote \fi\fi
       \if {msChordPend != "-"}\musicChordDraw \fi
     \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi
     \musicWalk{\tail{\items}}
@@ -1143,7 +1144,7 @@
 //   - between two chord names, of musicchordgap besides the first, or two boxes, of musicchordboxgap.
 // A barline is as far from the note after it wherever it stands, so it has that distance in msTokMin.
 // The pass keeps what it reads of each note, by its token's place in the list: msStepOf, msDurOf (0 for what is no note) and
-// msRestOf and msDotOf; in msHeadsOf the heads of the note with their pitches (musicPitch); and in msInks, as {token by}, how far syllables, names and dynamics go, and in msNames names and boxes alone. With a time it adds up the bars.
+// msRestOf (1 for a rest, 2 for time without a sign, which takes room as a note does) and msDotOf; in msHeadsOf the heads of the note with their pitches (musicPitch); and in msInks, as {token by}, how far syllables, names and dynamics go, and in msNames names and boxes alone. With a time it adds up the bars.
 \newcommand{\musicSpacePlan}{
   \global\set msNeeds {\seq{}}
   \global\set msInks {\seq{}}
@@ -1234,8 +1235,8 @@
   \musicParse{\tok}
   \global\set msDurOf {\put{\msDurOf}{\spI}{\msDur}}
   \global\set msDotOf {\put{\msDotOf}{\spI}{\msDot}}
-  \if {msLetter = "r"}
-    \global\set msRestOf {\put{\msRestOf}{\spI}{1}}
+  \if {msLetter in "rs"}
+    \global\set msRestOf = {put(msRestOf, spI, \if {msLetter = "r"}1\else 2\fi)}
   \else
     \musicPitch
     \global\set msStepOf = {put(msStepOf, spI, ptIndex - msBase)}
@@ -1243,7 +1244,7 @@
   \musicBarCount
   \if {spPrev > 0}\if {msDurOf[spPrev] > 0} \musicNeed{spPrev}{spPrevNeed}{0} \fi\fi
   \if {msAcc != "none"}\musicSpaceAcc \fi
-  \if {msLyr = 1 and msLetter != "r"}\musicSpaceSyllable \fi
+  \if {msLyr = 1 and msLetter not in "rs"}\musicSpaceSyllable \fi
   \if {spChW > 0}
     \if {spNameTok > 0} \musicNeed{spNameTok}{spNameEnd}{0} \fi
     \global\set spNameTok {\spI}
@@ -1253,7 +1254,7 @@
     \global\set spChW {0}
   \fi
   // A dynamic is under the next note, which is not a rest.
-  \if {msLetter != "r" and spDynW > 0}
+  \if {msLetter not in "rs" and spDynW > 0}
     \global\set spDynTok {\spI}
     \global\set spDynEnd {\spDynW}
     \musicSpaceInk{spDynW}
@@ -1262,7 +1263,7 @@
   // What comes next has to clear the head of this note, and the overhang of the ledger line that it sits on or beyond, if it
   // does.
   \set sgLed {0}
-  \if {msLetter != "r"}
+  \if {msLetter not in "rs"}
     \set sgSt = {msStepOf[spI]}
     \if {sgSt <= -2} \set sgLed {1} \fi
     \if {sgSt >= 10} \set sgLed {1} \fi
@@ -1278,8 +1279,8 @@
 // with three fifths of a space of white.
 \newcommand{\musicSpaceLength}{
   \set slInk = {musicInkWidth(spI) + 0.6 * g}
-  \if {msDot = 1} \set slInk = {slInk + 0.75 * g} \fi
-  \if {msDur >= 8 and spBeam = 0 and msLetter != "r"}
+  \if {msDot = 1 and msLetter != "s"} \set slInk = {slInk + 0.75 * g} \fi
+  \if {msDur >= 8 and spBeam = 0 and msLetter not in "rs"}
     \set slFlag = {musicFlagUp[msDur]}
     \set slInk = {slInk + \glyphwidth{\musicfont}{\fs}{\slFlag} - 0.25 * g}
   \fi
@@ -2018,11 +2019,12 @@
 \newcommand{\musicBeamLacks}[n: value]{
   \set blMore = {(bmMost - 1) * 0.75}
   \set blAt {\musicBeamAt{n}}
-  \if {msRestOf[n] = 1}
+  \if {msRestOf[n] = 2}\the{-1000}
+  \else\if {msRestOf[n] = 1}
     \the{1.5 + blMore - bmS * (blAt - 2)}
   \else
     \the{max(2.5 + blMore - bmS * (blAt - msStepOf[n] / 2), bmS * (2 - blAt))}
-  \fi}
+  \fi\fi}
 
 // How many bars the beam of a note of this length has: one for an eighth, two for a sixteenth.
 \newcommand{\musicBarCountOf}[dur: value]{\the{round(log2(dur)) - 2}}
@@ -2541,7 +2543,7 @@
 
 // Classify a score token into msKind: `chord` for a "…" name, `note` for a note or rest, `mark` for everything
 // else (brackets, barlines, dynamics, hairpins), which takes no room of its own.
-\set musicNoteStarts {\map{a 1 b 1 c 1 d 1 e 1 f 1 g 1 r 1 n 1 + 1 - 1}}
+\set musicNoteStarts {\map{a 1 b 1 c 1 d 1 e 1 f 1 g 1 r 1 s 1 n 1 + 1 - 1}}
 \newcommand{\musicTokKind}[tok]{
   \set tkc {\head{\cat{\tok}{}}}
   \global\set msKind {mark}
@@ -2918,8 +2920,8 @@
 \newcommand{\musicNote}[tok]{
   \musicParse{\tok}
   \musicTake{msTokI}
-  \if {msLetter = "r"}
-    \musicRest
+  \if {msLetter in "rs"}
+    \if {msLetter = "r"} \musicRest \fi
   \else
     \set step = {msStepOf[msTokI]}
     \set ny = {msBottom + step * g / 2}
@@ -3367,8 +3369,9 @@
   \fi \fi \fi
   \if {not given(msNote)}\musicNoLetter \fi
   \global\set msLetter {\head{\msNote}}
-  \if {msLetter not in \seq{a b c d e f g r}}\musicNoLetter \fi
+  \if {msLetter not in \seq{a b c d e f g r s}}\musicNoLetter \fi
   \if {msLetter = "r" and msString != "none"}\musicRestString \fi
+  \if {msLetter = "s" and msString != "none"}\musicSilentString \fi
   \global\set msNote {\tail{\msNote}}}
 
 // The string before a note, 3g4, into msString; or its string and its fret in place of a letter, 3/0:4, into msString and msFret.
@@ -3406,6 +3409,8 @@
 \newcommand{\musicParseRest}[s]{
   \if {given(s)}
     \set pc {\head{\s}}
+    // Time without a sign has nothing that a mark could be on.
+    \if {msLetter = "s" and pc not in "0123456789."}\musicNoMark{\pc} \fi
     \if {pc = "'"} \global\set msOct = {msOct + 1}
     \else \if {pc = ","} \global\set msOct = {msOct - 1}
     \else \if {pc = "."} \global\set msDot {1}

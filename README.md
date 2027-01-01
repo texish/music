@@ -88,6 +88,7 @@ These stand between the notes, each parted by spaces:
 | Written | What it is |
 |---|---|
 | `r4`, `r8` | a rest of that length |
+| `s4`, `s8` | time of that length in which nothing is printed; it may have a chord name and strums over it |
 | `\|`, `\|\|`, `\|.` | a barline, a double one, and the one that ends a piece |
 | `\|:`, `:\|` | the beginning and the end of a [repeat](#repeats) |
 | `[ c8 d8 ]` | a beam that joins eighths or shorter notes |
