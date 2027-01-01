@@ -1,7 +1,7 @@
 # Tablature, pinches and more voices
 
-The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) five are built: repeat signs, the tab staff, tab alone, the second voice, and the letters of the picking hand. They are version 1.4.0;
-pinches with `&` and `inner` come after it. The words "today" and "now" mean version 1.3.1, which has one voice on one staff.
+The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) six are built: repeat signs, the tab staff, tab alone, the second voice, and the letters of the picking hand, which are version 1.4.0, and after it
+pinches with `&`. `inner` is still to come. The words "today" and "now" mean version 1.3.1, which has one voice on one staff.
 
 ## In short
 
@@ -66,7 +66,9 @@ Notes that are struck together and last as long are joined by `&`, without space
 ```
 
 The parts can have any order. They are one note to the beams, the slurs, the words and the count of the bar. A
-tie goes from each of them to the note of the same pitch in the next.
+tie goes from each of them to the note of the same pitch in the next. One that the next does not have ends there, and only if they have none in common is it a warning.
+
+One pitch twice is a mistake, unless it is written on two different strings, as `1e'&2e'4`: that is a unison of two strings, with two heads beside one another.
 
 One token stays one moment in time. That is what the package is built on, and why the sign joins, rather than being a pair of
 brackets with spaces between, as in `< g, b >4`; besides, `<` and `>` are the hairpins.
@@ -343,9 +345,10 @@ is now. So a melody stays on its line, and the first note of a score gets its ro
 - **Accidentals** are in as few columns as they can be: the highest next to the heads, then the lowest, then the second highest
   and so on. Each takes the nearest column in which no sign is nearer to it than a seventh, six steps.
 - **Dots** are in one column to the right of all heads. That of a head on a line is in the space above, and if another has it, in
-  the space below.
+  the space below. Where that has one too, as in a cluster, it is in the nearest space that is free.
 - **Ledger lines** go as far as the outermost head, and are longer where a head is moved aside.
-- **Ties** of the upper half are over, of the lower half under, and a middle one is on the side away from the stem. **Slurs and
+- **Ties** of the upper half are over, of the lower half under, and a middle one is on the side away from the stem. In two voices
+  all are on the side of their voice, and beside a flag all are away from the stem. They begin after all heads of the pinch and end before all of the next. **Slurs and
   marks** go by the outer head, as now.
 
 ### Several voices on a staff
@@ -417,6 +420,9 @@ Errors, where what is written cannot be set:
 | `g,2&b4` | `\score: 'g,2&b4' has a length within it; notes that are struck together have one, at the end` |
 | `g,&r4` | `\score: 'g,&r4' has a rest in it, and & joins notes` |
 | `g&g4` | `\score: 'g&g4' has one note twice` |
+| `g&s4` | `\score: 'g&s4' has time without a sign in it, and & joins notes` |
+| `g>&b4`, `g-&b4` | `\score: 'g>&b4' has '>' within it; notes that are struck together have their marks and their tie at the end` |
+| `g&`, `&b4` | `\score: '&b4' has no note on one side of its &; notes that are struck together are joined by & without spaces, as in g,&b2` |
 | `bass={"G" g,2.}` | `\score: the bass has '"G"', which belongs among the notes: chord names, dynamics and hairpins stand there` |
 | `picking=p x` | `\score: 'x' is no finger; they are p, i, m, a and c, or _ for none` |
 | `picking={\|}` | `\score: there are no letters in the picking` |

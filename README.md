@@ -107,6 +107,34 @@ These stand between the notes, each parted by spaces:
 }
 ```
 
+### Notes struck together
+
+Notes that are struck together and last as long, a pinch on the guitar or a chord, are joined by `&` without spaces. The length, the dot, the marks and the
+tie stand once, at the end:
+
+```texish
+\score[time=4/4]{
+  g,&b2 c&e&g4 +f&a4 | [ g&b8 a&c'8 ] g&b&d'4- g&b&d'2 ||
+}
+```
+
+| Written | What it is |
+|---|---|
+| `g,&b2` | two notes, both half notes |
+| `c&+e&g4.>` | three, dotted quarters with one accent; an accidental stands before its note |
+| `6g,&2b2` | two with [their strings](#the-string) |
+| `6/3&2/0:2` | the same by string and fret, with the one length after a colon at the end |
+
+They may be written in any order. Together they are one note in the count of the bar, in a beam and a slur, and they take one syllable and one chord name.
+
+- **The stem** goes by the note that is farthest from the middle line, and down if two are as far. Two notes of a second are on either side of it, and the accidentals
+  are in as few columns as they can be.
+- **A tie** goes from each note to the one of its pitch in the next, and the notes that the next does not have end there: `g&b2- b&d'2` ties the b. It is a warning only if they have
+  none in common.
+- **Marks and slurs** are at the outer note, one for all.
+
+Write `&` where all the notes last as long, and a [second voice](#a-second-voice) where one is held or has a rhythm of its own. The bass may have such notes too.
+
 ## Repeats
 
 `|:` stands where a repeat begins, and `:|` where it ends. Where one ends and the next begins, the two are printed as one sign. A
@@ -233,7 +261,7 @@ a first bar of strums that is as short as the upbeat stands over it.
 }
 ```
 
-It is written as the notes are, with rests, beams, slurs, ties and marks. Chord names, dynamics, hairpins and words belong to the notes, and stand
+It is written as the notes are, with rests, beams, slurs, ties, marks and [notes struck together](#notes-struck-together). Chord names, dynamics, hairpins and words belong to the notes, and stand
 there alone.
 
 - **Its bars** are parted by `|` and go under those of the notes in order. They begin with the first whole bar, or with the upbeat if the first bar of the bass is
@@ -242,7 +270,7 @@ there alone.
 - **Stems** go up from the notes and down from the bass, in each bar in which the bass has a note or a printed rest. In the others, as in the upbeat above, the
   notes stand as they do alone. Slurs, ties and marks are over the notes and under the bass.
 - **Where the two meet**, a pitch that both have is one head with two stems if the heads look the same, and two heads side by side if not. For a second, and for
-  a bass that is higher than the note, the head of the bass is moved to the right. Accidentals are in columns, and the rests move out of the way;
+  a bass that is higher than the note, the head of the bass is moved to the right. Of `g&b4` over `g,&g4` the g is one head with two stems. Accidentals are in columns, and the rests move out of the way;
   two rests of one length are one.
 - **The room** goes by the shortest note that sounds, in either voice. Under strums it goes by the time, as ever.
 
@@ -280,6 +308,8 @@ place of the note:
 | `3/0:4` | string 3, fret 0, a quarter |
 | `3/0` | the same: a length that is left out is a quarter |
 | `2/1:8.>` | string 2, fret 1, a dotted eighth with an accent |
+| `6g,&2b2` | two notes [struck together](#notes-struck-together), each on its string |
+| `6/3&2/0:2` | the same by string and fret |
 
 A string that is not written is, in this order:
 
@@ -288,9 +318,9 @@ A string that is not written is, in this order:
    hand already holds, and it counts with `chordboxes=false` too;
 3. the string with the lowest fret.
 
-With a [bass](#a-second-voice) the strings of both voices are chosen together. What begins at one moment is on strings of its own, those that are written first and then the highest
+Notes that are struck together, in one voice or in the [bass](#a-second-voice) too, get their strings together. Each is on a string of its own, those that are written first and then the highest
 note first. A string on which a note of the other voice still sounds is taken only where there is no other, and that note then ends there. One pitch in both voices at one moment is one
-number.
+number. The same pitch on two strings is written with both, `1e'&2e'4`.
 
 **Before the first chord name of a score, as in an upbeat, the lowest fret counts.** So it does after a name without a shape.
 
@@ -355,7 +385,7 @@ and the key is not, but it counts for the frets: `key=A` belongs there as it doe
 }
 ```
 
-There is an entry for each moment at which a note begins, in the notes or in the [bass](#a-second-voice):
+There is an entry for each moment at which a note begins, in the notes or in the [bass](#a-second-voice). So `pa` goes under `g,&b4` as it does under a `b4` with `g,4` in the bass:
 
 | Written | What it is |
 |---|---|
@@ -498,6 +528,26 @@ A tie to another pitch. For a slur write `( c4 d4 )`:
 \score: the tie of 'c4-' goes to 'd4', and a tie joins two notes of one pitch; ( and ) make a slur (line 1, column 1):
 ```
 
+A length, a mark or a tie within notes that are struck together. They stand at the end, `g,&b4`:
+
+```texish error
+\score{g,2&b4}
+```
+
+```text
+\score: 'g,2&b4' has a length within it; notes that are struck together have one, at the end (line 1, column 1):
+```
+
+A space beside the `&`:
+
+```texish error
+\score{g, &b2}
+```
+
+```text
+\score: '&b2' has no note on one side of its &; notes that are struck together are joined by & without spaces, as in g,&b2 (line 1, column 1):
+```
+
 A chord that is to have a box, and has no shape. Its name stands alone:
 
 ```texish error
@@ -571,6 +621,16 @@ Two notes that begin together and want one string. Write another string for one 
 \score: '3/0:1' and '3/2:1' are both on string 3, and a string sounds one at a time (line 1, column 1):
 ```
 
+More notes struck together than strings that have them. The highest gets its string first, so a string that is written for one of them may free another:
+
+```texish error
+\score[tab]{e,&f,1}
+```
+
+```text
+\score: there is no string left for a note of 'e,&f,1'; write the strings of the others, as in 6g, (line 1, column 1):
+```
+
 Letters of the picking hand that do not fit their bar. Where they have begun again, the bar of the notes is named too: `and in bar 16 notes begin at 1 moment`:
 
 ```texish error
@@ -642,4 +702,4 @@ comparison/compare.zsh out new=$(which texish)
 
 ## What it does not do
 
-There is one staff with two voices at the most: no chords of several heads, no third voice, and no two staves joined for a piano. There are no triplets, no grace notes, no first and second endings of a repeat, and no change of key, time or clef within a score. It makes no sound.
+There is one staff with two voices at the most: no third voice, and no two staves joined for a piano. There are no triplets, no grace notes, no first and second endings of a repeat, and no change of key, time or clef within a score. It makes no sound.
