@@ -447,11 +447,13 @@
   \musicSignPlan
   \musicSpacePlan
   \if {msTab} \musicFrets \fi
-  // The strums, each at its place in time, are spaced as the notes are.
-  \global\set skN {0}
+  // The strums have their places in time, as the notes have, and everything that begins at one time has one place in the score.
   \global\set skHigh {0}
+  \global\set skEvents {\seq{}}
+  \global\set msLongRests {\map{}}
   \set msStrumList {\seq{\strums}}
   \if {given(msStrumList)} \musicStrumPlan \fi
+  \musicMoments
   \musicColumns
   // A tab has no signs for the key.
   \set msKeyN = {\if {msStaff}\the{abs(msKeyCount)}\else 0\fi}
@@ -1452,9 +1454,99 @@
   \global\set spPrev {\spI}
   \global\set spPrevInk {\spReach}}
 
+// ---- The moments ---------------------------------------------------------------
+// Everything that has a place in time is a column: each moment at which a note, a rest or a strum begins, and a barline;
+// and what ends the notes where no barline does. Each list has an entry for a column, coN of them:
+//   - coTok, its place in the list: that of the note or the rest which begins or sounds there, or of the barline; for the end, one
+//     more than the list has;
+//   - coAt, its time from the beginning, as a part of a whole note;
+//   - coTime, how long it is from there to the next column; coNote, the shortest note that sounds from there to that, 0 for a barline and the
+//     end; and coPart, how much of this note falls there.
+//
+// msColOf has the column of a token, that of the next for a mark. What is not among the notes comes as events, in skEvents for the strums: {at of}, the
+// time and the number of the strum. sk… has an entry for each strum that is drawn, skN of them: skCol, its column;
+// skTok, the note, by its place in the list, that sounds with it; skPart, how much of that note is over by then; and skWhat, d, u or
+// the string of a bass note.
+\newcommand{\musicMoments}{
+  \global\set coTok {\seq{}}
+  \global\set coAt {\seq{}}
+  \global\set msColOf {\seq{}}
+  \global\set skCol {\seq{}}
+  \global\set skTok {\seq{}}
+  \global\set skPart {\seq{}}
+  \global\set skWhat {\seq{}}
+  \global\set moEvents {\skEvents}
+  \global\set moNext {1}
+  \set events = {size(moEvents) > 0}
+  \set at {0}
+  \set bar {1}
+  \for\i{\range{1}{\size{\msList}}}{
+    \if {events}
+      \if {bar <= size(msBarShut)}\if {msBarShut[bar] = i}
+        \set bar = {bar + 1}
+        \set at = {msBarFrom[bar]}
+      \fi\fi
+      \musicMomentsBefore{at}
+    \fi
+    \global\set msColOf = {append(msColOf, size(coTok) + 1)}
+    \if {msDurOf[i] > 0}
+      \global\set moTok {\i}
+      \global\set moFrom {\at}
+      \global\set moLong = {\if {i in msLongRests}\the{msLongRests[i]}\else\the{musicNoteLength(i)}\fi}
+      \musicMoment{i}{at}
+      \if {events} \musicMomentsAt{at} \fi
+      \set at = {at + moLong}
+    \else \if {msTokReach[i] > 0} \musicMoment{i}{at} \fi \fi}
+  \if {events} \musicMomentsBefore{at + 1} \fi
+  \set ended {false}
+  \if {size(coTok) > 0} \set ended = {msDurOf[last(coTok)] = 0} \fi
+  \if {not ended} \musicMoment{size(msList) + 1}{at} \fi
+  \global\set coN = {size(coTok)}
+  \global\set skN = {size(skCol)}
+  \musicMomentsLong}
+
+\newcommand{\musicMoment}[i: value, at: value]{
+  \global\set coTok = {append(coTok, i)}
+  \global\set coAt = {append(coAt, at)}}
+
+// The columns of the events that come before the time `at`, and nothing among the notes begins with them.
+\newcommand{\musicMomentsBefore}[at: value]{
+  \while {moNext <= size(moEvents) and moEvents[min(moNext, size(moEvents))][1] < at - 0.0001}{
+    \set now = {moEvents[moNext][1]}
+    \musicMoment{moTok}{now}
+    \musicMomentsAt{now}}}
+
+// The events of the time `at`, which have the last column.
+\newcommand{\musicMomentsAt}[at: value]{
+  \while {moNext <= size(moEvents) and moEvents[min(moNext, size(moEvents))][1] < at + 0.0001}{
+    \set strum = {moEvents[moNext][2]}
+    \global\set skCol = {append(skCol, size(coTok))}
+    \global\set skTok = {append(skTok, moTok)}
+    \global\set skPart = {append(skPart, (at - moFrom) / moLong)}
+    \global\set skWhat = {append(skWhat, musicStrumWhat(strum, moTok))}
+    \global\set moNext = {moNext + 1}}}
+
+// How long it is from each column to the next, and the shortest note that sounds there.
+\newcommand{\musicMomentsLong}{
+  \global\set coTime {\seq{}}
+  \global\set coNote {\seq{}}
+  \global\set coPart {\seq{}}
+  \for\j{\range{1}{\coN}}{
+    \set time {0}
+    \set note {0}
+    \set part {0}
+    \set i = {coTok[j]}
+    \if {i <= size(msList)}\if {msDurOf[i] > 0}
+      \set time = {coAt[j + 1] - coAt[j]}
+      \set note {\i}
+      \set part = {time / (\if {i in msLongRests}\the{msLongRests[i]}\else\the{musicNoteLength(i)}\fi)}
+    \fi\fi
+    \global\set coTime = {append(coTime, time)}
+    \global\set coNote = {append(coNote, note)}
+    \global\set coPart = {append(coPart, part)}}}
+
 // ---- The columns ---------------------------------------------------------------
-// Everything that has a place in time is a column: a note or a rest, a strum that comes while a note is held, and a barline;
-// and what ends the notes where no barline does. A column has in coTok its place in the list; in coIdeal how far it is to the
+// The columns that musicMoments has found get their distances. A column has in coIdeal how far it is to the
 // next where nothing is in the way, before the notes are spread or drawn together; in coLess what is taken from that however
 // they are; in coMin the least it is; and in coNeeds, as msNeeds has them, what it needs of the columns before.
 //
@@ -1463,54 +1555,29 @@
 // and what a barline takes is taken from the beat before it. The score is then as long as it would be without strums, or a
 // quarter has as much as the strums that are closest to one another need, up to 1.6 times musicnote, if that is more.
 //
-// msColOf has the column of a token, that of the next for a mark; skCol that of a strum. coFull and coNarrow are where the
-// columns stand in one endless line, with their ideal distances and drawn together as closely as a line may be (msLeast).
+// coFull and coNarrow are where the columns stand in one endless line, with their ideal distances and drawn together as closely as
+// a line may be (msLeast).
 \newcommand{\musicColumns}{
-  \global\set coTok {\seq{}}
   \global\set coIdeal {\seq{}}
   \global\set coLess {\seq{}}
   \global\set coMin {\seq{}}
   \global\set coNeeds {\map{}}
-  \global\set msColOf {\seq{}}
-  \global\set skCol {\seq{}}
   \global\set msLeast {0.95}
   \musicShortest
-  \if {skN > 0} \musicStrumRate \fi
-  \set k {1}
-  \for\i{\range{1}{\size{\msList}}}{
-    \global\set msColOf = {append(msColOf, size(coTok) + 1)}
-    \if {msDurOf[i] > 0}
-      \set long = {musicNoteLength(i)}
-      \if {skN > 0}
-        \if {i in msLongRests} \set long = {msLongRests[i]} \fi
-        \set ideal = {rate * 4 * long}
-      \else
-        \set ideal = {musicIdeal(i, long)}
-      \fi
-      \musicColumn{i}{0}
-      \set part {0}
-      \while {k <= skN and skTok[min(k, max(skN, 1))] = i}{
-        \if {skPart[k] > part}
-          \global\set coIdeal = {append(coIdeal, (skPart[k] - part) * ideal)}
-          \set part = {skPart[k]}
-          \musicColumn{i}{0}
-        \fi
-        \global\set skCol = {append(skCol, size(coTok))}
-        \set k = {k + 1}}
-      \global\set coIdeal = {append(coIdeal, (1 - part) * ideal)}
-    \else \if {msTokReach[i] > 0}
+  \if {skN > 0} \musicStrumHigh \musicStrumRate \fi
+  \for\j{\range{1}{\coN}}{
+    \set ideal {0}
+    \set least {0}
+    \if {coNote[j] > 0}
+      \set ideal = {\if {skN > 0}\the{rate * 4 * coTime[j]}\else\the{coPart[j] * musicIdeal(coNote[j], musicNoteLength(coNote[j]))}\fi}
+    \else \if {coTok[j] <= size(msList)}
       // The barline is a little farther from the note before it than another note would be.
-      \if {size(coTok) > 0} \global\set coLess = {put(coLess, size(coLess), \if {skN > 0}\the{msTokMin[i]}\else\the{-0.17 * g}\fi)} \fi
-      \musicColumn{i}{msTokMin[i]}
-      \global\set coIdeal = {append(coIdeal, 0)}
-    \fi \fi}
-  \set ended {0}
-  \if {size(coTok) > 0}\if {msDurOf[last(coTok)] = 0} \set ended {1} \fi\fi
-  \if {ended = 0}
-    \musicColumn{size(msList) + 1}{0}
-    \global\set coIdeal = {append(coIdeal, 0)}
-  \fi
-  \global\set coN = {size(coTok)}
+      \set least = {msTokMin[coTok[j]]}
+      \if {j > 1} \global\set coLess = {put(coLess, j - 1, \if {skN > 0}\the{least}\else\the{-0.17 * g}\fi)} \fi
+    \fi \fi
+    \global\set coIdeal = {append(coIdeal, ideal)}
+    \global\set coMin = {append(coMin, least)}
+    \global\set coLess = {append(coLess, 0)}}
   \for\need{\msNeeds}{
     \set to {\coN}
     \if {need[1] <= size(msList)} \set to = {msColOf[need[1]]} \fi
@@ -1562,11 +1629,6 @@
 \newcommand{\musicInkWidth}[i: value]{
   \set iwRest = {musicRestCode(msDurOf[i])}
   \the{\if {msRestOf[i] = 1}\glyphwidth{\musicfont}{\fs}{\iwRest}\else\the{musicHeadWidth(msDurOf[i])}\fi}}
-
-\newcommand{\musicColumn}[i: value, least: value]{
-  \global\set coTok = {append(coTok, i)}
-  \global\set coMin = {append(coMin, least)}
-  \global\set coLess = {append(coLess, 0)}}
 
 \newcommand{\musicColumnNeed}[to: value, from: value, by: value, end: value]{
   \set had {\seq{}}
@@ -1653,13 +1715,12 @@
 //
 // msStrum… has an entry for each strum as it was written: Kind, d, u or b; String, the string of a bass note or 0; At,
 // when it comes in its bar, as a part of a whole note; Bar, the number of its bar; Tok, what was written. stLens has the
-// length of each bar, and stFroms the place of its first token. sk… has one for each that is drawn, skN of them: skTok, the
-// note, by its place in the list, that sounds with it; skPart, how much of that note is over by then; and skWhat, d, u or
-// the string of a bass note.
+// length of each bar, and stFroms the place of its first token. skEvents has the time of each that is drawn, with its number here, for
+// musicMoments, which finds its column; and skAt when it comes in its bar.
 \newcommand{\musicStrumPlan}{
   \if {musicstrumhead not in \seq{open solid}} \musicNoHead \fi
   \musicStrumRead
-  \musicStrumBars
+  \musicBars
   \musicStrumPlace}
 
 \newcommand{\musicStrumRead}{
@@ -1720,14 +1781,14 @@
   \keep\set stLength = {(1 + dots / 2) / long}}
 
 // The bars of the notes: for each the places of its notes in msBarNotes, its length in msBarLens, and in msBarShut the place
-// of the barline that ends it, 0 where none does. With a time a bar ends where its length says so (musicBarCheck), without
+// of the barline that ends it, 0 where none does; and in msBarFrom the time at which it begins, with that of the end after them. With a time a bar ends where its length says so (musicBarCheck), without
 // one at every barline. msBarUp is 1 where the first is an upbeat: with a time as musicBarCheck has found, without one
 // where it is shorter than the second.
-\newcommand{\musicStrumBars}{
+\newcommand{\musicBars}{
   \global\set msBarNotes {\seq{}}
   \global\set msBarLens {\seq{}}
   \global\set msBarShut {\seq{}}
-  \global\set msLongRests {\map{}}
+  \global\set msBarFrom {\seq{0}}
   \set notes {\seq{}}
   \set long {0}
   \for\i{\range{1}{\size{\msList}}}{
@@ -1736,11 +1797,11 @@
       \set long = {long + musicNoteLength(i)}
     \fi
     \if {size(notes) > 0 and (i in msBarEnds or msBarLen = 0 and msTokReach[i] > 0)}
-      \musicStrumBarShut{\i}
+      \musicBarShut{\i}
       \set notes {\seq{}}
       \set long {0}
     \fi}
-  \if {size(notes) > 0} \musicStrumBarShut{0} \fi
+  \if {size(notes) > 0} \musicBarShut{0} \fi
   \global\set msBarUp {0}
   \if {msBarLen > 0}
     \if {brUp > 0} \global\set msBarUp {1} \fi
@@ -1748,7 +1809,7 @@
     \if {size(msBarLens) > 1}\if {msBarLens[1] < msBarLens[2] - 0.0001} \global\set msBarUp {1} \fi\fi
   \fi}
 
-\newcommand{\musicStrumBarShut}[i: value]{
+\newcommand{\musicBarShut}[i: value]{
   // A whole rest alone lasts as long as the bar.
   \if {size(notes) = 1 and msBarLen > 0}\if {msRestOf[notes[1]] = 1 and msDurOf[notes[1]] = 1}
     \set long {\msBarLen}
@@ -1756,6 +1817,7 @@
   \fi\fi
   \global\set msBarNotes = {append(msBarNotes, notes)}
   \global\set msBarLens = {append(msBarLens, long)}
+  \global\set msBarFrom = {append(msBarFrom, last(msBarFrom) + long)}
   \global\set msBarShut = {append(msBarShut, i)}}
 
 // How long the note at the place i is, as a part of a whole note.
@@ -1765,9 +1827,6 @@
 // follow it; else they begin with the first whole bar. What would come after the end of a bar, as in a last one that lacks
 // the length of the upbeat, is left out.
 \newcommand{\musicStrumPlace}{
-  \global\set skTok {\seq{}}
-  \global\set skPart {\seq{}}
-  \global\set skWhat {\seq{}}
   \global\set skAt {\seq{}}
   \set skBad {\seq{}}
   \set stCount = {size(stLens)}
@@ -1787,9 +1846,7 @@
       \set stFrom = {last(stFroms)}
       \musicStrumsUneven{stCount}{whole + own}
     \fi
-  \fi
-  \global\set skN = {size(skTok)}
-  \musicStrumHigh}
+  \fi}
 
 // Whether the bar of the strums is as long as the time, or without one as the bar of the notes that it is over. A last bar
 // that lacks the length of the upbeat may have a bar of strums that is whole or one as short.
@@ -1815,30 +1872,13 @@
 
 // The strums of one bar over the notes of another.
 \newcommand{\musicStrumsOver}[bar: value, strumBar: value]{
-  \set notes = {msBarNotes[bar]}
-  \set ends = {msBarLens[bar]}
-  \set j {1}
-  \set begins {0}
   \if {size(msStrumKind) > 0}
     \for\s{\range{1}{\the{size(msStrumKind)}}}{
-      \if {msStrumBar[s] = strumBar and msStrumAt[s] < ends - 0.0001}
-        // on to the last note that has begun by then
-        \set long = {musicStrumNoteLength(notes[j])}
-        \while {j < size(notes) and begins + long <= msStrumAt[s] + 0.0001}{
-          \set begins = {begins + long}
-          \set j = {j + 1}
-          \set long = {musicStrumNoteLength(notes[j])}}
-        \set part = {(msStrumAt[s] - begins) / long}
-        \if {part < 0.0001} \set part {0} \fi
-        \global\set skTok = {append(skTok, notes[j])}
-        \global\set skPart = {append(skPart, part)}
-        \global\set skWhat = {append(skWhat, musicStrumWhat(s, notes[j]))}
+      \if {msStrumBar[s] = strumBar and msStrumAt[s] < msBarLens[bar] - 0.0001}
+        \global\set skEvents = {append(skEvents, append(\seq{\the{msBarFrom[bar] + msStrumAt[s]}}, s))}
         \global\set skAt = {append(skAt, msStrumAt[s])}
       \fi}
   \fi}
-
-// The length of a note, or that of the bar for a whole rest that is alone in it.
-\newcommand{\musicStrumNoteLength}[i: value]{\if {size(notes) = 1}\the{ends}\else\the{musicNoteLength(i)}\fi}
 
 // What the strum s is, over the note at the place i: d, u, or the string of a bass note. One that was written without its
 // string takes the lowest that the chord there sounds.
@@ -1891,11 +1931,11 @@
   \set far {0}
   \set quarters {0}
   \set most {0}
-  \for\i{\range{1}{\size{\msList}}}{
-    \if {msDurOf[i] > 0}
-      \set long = {musicNoteLength(i)}
-      \set far = {far + musicIdeal(i, long)}
-      \set quarters = {quarters + 4 * long}
+  \for\j{\range{1}{\coN}}{
+    \if {coNote[j] > 0}
+      \set long = {musicNoteLength(coNote[j])}
+      \set far = {far + coPart[j] * musicIdeal(coNote[j], long)}
+      \set quarters = {quarters + 4 * coPart[j] * long}
     \fi}
   \for\k{\range{1}{\skN}}{
     \if {k > 1}\if {skAt[k] > skAt[k - 1]}
