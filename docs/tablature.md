@@ -419,7 +419,7 @@ and have no effect, and no message about one that is missing or taken is given: 
 
 ## The order of building
 
-Each piece is released by itself. The sizes are lines, estimated by the strums, which are 300 in `music.texish`.
+Each piece is a step that is tested by itself. The sizes are lines, estimated by the strums, which are 300 in `music.texish`.
 
 | | Piece | What it gives | Package | Tests |
 |---|---|---|---|---|
@@ -431,7 +431,7 @@ Each piece is released by itself. The sizes are lines, estimated by the strums, 
 | 6 | The third voice | `inner` | 100 | 120 |
 | 7 | The letters | `picking` | 120 | 100 |
 
-1 is a patch, and the others are minor versions; 2 to 7 can also be one, 1.4.0, if the course can wait for it. After 5 the test pieces 1 and 2 are complete but for the letters,
+All of them are released together, as 1.4.0. After 5 the test pieces 1 and 2 are complete but for the letters,
 after 6 also the third. Piece 5 does not need 4, and may come before it. It is the one with risk, as it changes how columns are found. So in it
 `musicMoments` comes first, with the strums moved over to it, and all tests and pages as before; the voices come after that, and are a list
 of any number from the start, so that 6 is small.
@@ -447,19 +447,22 @@ Every piece is proved by:
 
 Nothing was found lacking. The glyphs, lists, maps, switches, and warnings with a place are all there.
 
-## Open choices
+## Settled
 
-**1. How tab alone shows a half note.** Recommended: a stem of half the length. Then the sign grows as the note gets shorter: no
-stem, half a stem, a stem, a flag. The others in use are a ring around the number, which in the course already is the sign of a
-bass string, and a double stem, which puts the most ink on a slow note.
+The three choices that were open are decided as they were recommended, and all pieces are one release, 1.4.0:
 
-**2. Whether the other voices are options or stand among the notes.** Recommended: the options `bass` and `inner`. They are as the strums are, rows
-with their own rhythm over the same bars, and the melody can be read, and taken from an earlier lesson, as it is. The price is
-that the parts of a bar are apart in the source. With all voices in each bar, and a sign between them, a bar would
-be together, but words, strums and every pass over the notes would have to know of that sign.
+1. **A half note in tab alone** has a stem of half the length. It has to be seen as shorter at a glance, beside whole stems and at reading
+   distance. If the rendering does not show that, the length is changed, not the sign.
+2. **The other voices** are the options `bass` and `inner`, rows with their own rhythm over the same bars, as the strums are.
+3. **The letters** are a row under the lowest staff, and it can begin again by itself.
 
-**3. Where the letters stand.** Recommended: a row under the lowest staff, written as a row. A pattern such as `p i m a` is learned
-as a line, and it can begin again by itself. At each head there is hardly room with two voices, and in the source `a` is a note too.
+The guitar course asks for these besides, and each is tested:
+
+- **A hymn is several scores**, one for each line, the later ones with `time=none`. Most begin with an upbeat and end in a short bar. Two such
+  scores after one another are set with `tab`, `bass` and `picking`, and with tab alone too.
+- **Before the first chord name**, as in an upbeat, a note goes by step 3 of the rule for strings, the lowest fret. The README says so.
+- **Reading from a music stand**, about a metre away: frets and letters are looked at on letter paper at `scale=0.8` and `scale=1.0`. The letters
+  p i m a grow with `scale`, as the frets do.
 
 ## What was tried
 
