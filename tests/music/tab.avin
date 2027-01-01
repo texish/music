@@ -190,7 +190,7 @@ noSpecks()
 
 @test("the staves go on past a wide number at the end of the notes")
 endsPastNumber()
-  val drawn = tabbed("3/12:16- 3/12:16")
+  val drawn = tabbed("3/12:4- 3/12:4", before = raw"\set musicnote {10}")
   val last = frets(drawn)(1).label
   val end = levelLines(drawn).filter(s -> s.from.0 == 0.0).map(_.to.0).max
   assertNear(end - last.x - last.box.width, 2.0, 0.001)

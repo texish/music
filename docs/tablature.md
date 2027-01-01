@@ -1,6 +1,6 @@
 # Tablature, pinches and more voices
 
-The design of what `\score` gets for fingerpicking on the guitar. None of it is built yet, except where it says "today". The words
+The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) the second, the tab staff, is built. The words
 "today" and "now" mean version 1.3.1, which has one voice on one staff.
 
 ## In short
@@ -224,6 +224,7 @@ this order:
 
 A string that is written is always taken. For the others, one moment after the other, with the highest note of a moment first:
 
+0. A note that is tied to the one before is on the string of that one: it goes on there, whatever chord is named in between.
 1. A string is free if no other note of the moment has it. Strings that are written are given out first.
 2. If a chord is named there and has a `\chordshape`, a note that is in the shape, pitch for pitch, is on the string that has it.
    This is what the hand already holds. If the shape has the pitch twice, it is the thinner string.
@@ -243,7 +244,7 @@ Notes of one pitch at one moment, in two voices, are one fret on one string.
 
 - **Lines.** As many as strings, as thin as those of the staff, `musictabgap` apart. String 1 is on top.
 - **Frets.** The middle of the number is under the middle of the head. The line is not drawn behind it: it is drawn in pieces, with
-  0.25 times `musicgap` of white on each side of the number. Nothing is covered with white, so a tinted page is right too.
+  0.25 times `musicgap` of white on each side of the number. A piece that would be shorter than that white is left out, for it looks like a speck. Nothing is covered with white, so a tinted page is right too.
 - **Clef.** The sign TAB from the music font, U+E06D, or U+E06E for four strings or fewer. Both fonts have both. The key is never in the
   tab, and the time only if it is alone.
 - **Barlines** have the same places on both staves. Between the staves they go through, unless there are words between: there
@@ -378,6 +379,7 @@ Errors, where what is written cannot be set:
 | `7g4` | `\score: the note '7g4' is on string 7, and there are 6` |
 | `3/0:5` | as now: `the note '3/0:5' has the length 5, and a length is 1, 2, …` |
 | `3/x`, `3/` | `\score: the note '3/x' needs its string and its fret, as in 2/1, and its length after a colon, as in 2/1:8` |
+| `3r4` | `\score: the rest '3r4' has a string, and no string sounds in a rest` |
 | `3/25` | `\score: the note '3/25' is on fret 25, and a neck has 24 at most` |
 | `3e4` | `\score: the note '3e4' is lower than string 3, which is 'g' where no finger is on it` |
 | `c,4` | `\score: the note 'c,4' is lower than every string of the tuning` |
