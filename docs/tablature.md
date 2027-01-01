@@ -1,7 +1,7 @@
 # Tablature, pinches and more voices
 
 The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) six are built: repeat signs, the tab staff, tab alone, the second voice, and the letters of the picking hand, which are version 1.4.0, and after it
-pinches with `&`. `inner` is still to come. The words "today" and "now" mean version 1.3.1, which has one voice on one staff.
+pinches with `&`. Besides them a tab can have [another part](#another-part-in-the-tab) than the staff. `inner` is still to come. The words "today" and "now" mean version 1.3.1, which has one voice on one staff.
 
 ## In short
 
@@ -31,10 +31,11 @@ at the end of a line or beside another barline, which is a fault today ([Repeat 
 | `inner` | a third voice, between the two | none |
 | `picking` | the letters of the picking hand | none |
 | `capo` | the fret of the capo, printed at the start | none |
+| `tabnotes` | notes for the tab alone, under a staff with others | none |
 
 `tab` and `staff` are switches as `chordboxes` is, so a bare `tab` works anywhere among the options, and a misspelt value is an error.
 
-**Both staves come from one input.** The tab is another view of the same notes, and with two lists every correction would have to
+**Both staves come from one input**, unless the tab has [another part](#another-part-in-the-tab). The tab is another view of the same notes, and with two lists every correction would have to
 be made twice, and a slip would print two staves that disagree. What a tab says and a staff does not, the string, is said at the note.
 
 ### A note and its string
@@ -108,6 +109,34 @@ A bar of `_` alone is for a bar in which no note begins.
 The letters are in a row under the lowest staff, a pinch with its thinnest string on top. With the ordinary staff alone the row is between
 the dynamics and the words. The first row is as far from the lines as words are, `musiclyricdrop`, or 0.6 times `musicgap` clear of the notes, the numbers, the stems or the dynamics
 over it, if that is farther. A line of music without letters has no room for them, and one without a pinch has room for one row.
+
+### Another part in the tab
+
+A hymn that is sung while the guitar picks has a melody that is not played, and a part for the guitar that is not sung. The staff has the one and the tab the other:
+
+```text
+\score[key=G, lyrics={When I sur --}, bass={6/3:2 4/0:2}, picking=p i m a p i m a,
+  tabnotes={r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/0:8 2/3:8 1/3:8 ]}]{"G" g2 g4 a4}
+```
+
+The notes of the score are then the staff and nothing else, and `tabnotes`, `bass` and `picking` the tab and nothing else. What was left open is decided as the page decides it for tab alone:
+
+- **The form.** The notes were to be written `tab={…}`, in the option that is the switch too. texish 0.0.9 has no option that is both: a switch takes `true` or `false`, and an option that is a text cannot be named alone, as `[tab]` is. So
+  they have an option of their own. Where texish gets such an option, only the head of `\score` and the name in two messages change.
+- **The staff** is one voice with its usual stems, also where the tab has a bass. Slurs, ties and marks are as there is nothing under it.
+- **The rhythm** is at the tab: under it for one voice; with a bass the notes are over it, from end to end, and the bass under it.
+- **The moments** of both parts are one set of columns. So a number is in the middle under the note that is sung with it, and the distances go by the shortest note of either. The heads, dots and signs of one part are not in the way of the other, and
+  need no room of it.
+- **Bars** are those of the notes: upbeat, repeats, double bars and the ends of lines. `tabnotes` are read as `bass` is, and get its warnings, with `the tab` for the name.
+- **Barlines** are not drawn through from the staff to the tab, with words between them or without, as is usual between a singer and a player. The thin rule at the start of a line joins the two.
+- **Chord names and boxes** stand over the staff, among the notes of the melody, and count for the strings of the tab from the moment at which they stand. None are in `tabnotes`, as none are in `bass`.
+- **Accidentals.** The key counts in both. An accidental holds in its own part, for the singer does not read the tab, nor the other way round. `tabnotes` by letters are read as tab alone is: the fret says it, and no sign is drawn.
+- **`tuning`** is that of the tab. **`capo`** is printed over the first line, and changes nothing: melody and tab are both as the hand plays them.
+- **Slurs, ties, rests and marks** of the tab are as in tab alone: a slur on one string only, a tie as parentheses, rests in the row of the stems.
+- **Letters** have an entry for each moment at which something begins in the tab. What is sung has none.
+- **The distance.** `musictabdrop` is from the lowest ink of the staff, or of the words or the dynamics, to what the tab has over its lines: the stems, if there are some there. The letters are clear of the row under it, as in tab alone.
+
+`musicOnStaff` and `musicOnTab` do what they are given for one of the two parts, the second as if the tab stood alone, with `msStaff` false and the measures of its lines. So what plans and draws a tab alone is used as it is.
 
 ### The capo
 
@@ -428,13 +457,14 @@ Errors, where what is written cannot be set:
 | `picking={\|}` | `\score: there are no letters in the picking` |
 | `tuning={e 3}` | `\score: '3' in the tuning is no note; the strings are named from the thickest to the thinnest, as e, a, d g b e'` |
 | `capo=x` | `\score: capo is the number of a fret, not x` |
+| `staff=false, tabnotes={…}` | `\score: with staff=false there is no staff for the notes, and tabnotes are for a tab under one; for tab alone write what the tab has as the notes of the score: \score[tab, staff=false]{…}` |
 
 Warnings, with the place in the source, as those of the strums:
 
 | What | Message |
 |---|---|
 | a bar that is too long or short | `\score: bar 2 of the bass lasts 2/4, and the time is 3/4`, or without a time, and under a short bar of the notes, `…, and the bar of the notes 3/4` |
-| too few bars of bass | `\score: the bass has 3 bars, and the notes have 4; the last has none`; not for `inner` |
+| too few bars of bass, or of `tabnotes`, which are `the tab` | `\score: the bass has 3 bars, and the notes have 4; the last has none`; not for `inner` |
 | too many | `\score: the bass has 5 bars, and the notes have 4; what is over is left out` |
 | letters that do not fit their bar | `\score: bar 1 of the picking has 7 entries, and notes begin there at 8 moments` |
 | the same in another bar than their own, where they have begun again | `\score: bar 1 of the picking has 8 entries, and in bar 16 notes begin at 1 moment` |

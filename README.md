@@ -45,6 +45,7 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | `bass` | a [second voice](#a-second-voice), the lowest | none |
 | `picking` | the [letters of the picking hand](#the-letters-of-the-picking-hand) | none |
 | `tab` | a [tab staff](#tablature) under the staff | `false` |
+| `tabnotes` | the notes of a tab that are [not those of the score](#another-part-in-the-tab), as what a guitar picks under a song | none |
 | `staff` | the staff; `[tab, staff=false]` is [tab alone](#tab-alone) | `true` |
 | `tuning` | the open strings, from the thickest to the thinnest | `musictuning` |
 | `capo` | the fret of the capo, `capo=3`, printed at the start | none |
@@ -279,7 +280,7 @@ An accidental holds in both voices as far as the end of its bar, for the frets o
 ## Tablature
 
 `tab` puts a tab staff under the staff. It shows the strings and the frets of the same notes, which are written once, and of the
-[bass](#a-second-voice) with them.
+[bass](#a-second-voice) with them. It can also have [another part](#another-part-in-the-tab) than the staff.
 
 ```texish
 \usepackage{music}
@@ -374,6 +375,34 @@ A slur is over its numbers, and is drawn only where all of them are on one strin
 say only that the notes share a syllable, and is left out. A tie is not drawn, for the parentheses of the next number say it. Accents and other marks are over the lines. Dynamics
 and then words are under the row of the stems; names, boxes, strums and the capo are over the first string, and repeats are as in a staff. The time is printed,
 and the key is not, but it counts for the frets: `key=A` belongs there as it does over a staff.
+
+### Another part in the tab
+
+`tabnotes` are notes for the tab alone, and those of the score are then for the staff alone. So a melody that is sung stands over what the guitar picks:
+
+```texish
+\usepackage{music}
+\usepackage{chords}
+\chordshape{G}{3 2 0 0 3 3}
+\chordshape{Am}{x 0 2 2 1 0}
+
+\score[key=G, time=4/4, lyrics={When I sur -- vey the _},
+  tabnotes={r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/0:8 2/3:8 1/3:8 ] | r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/2:8 2/1:8 1/0:8 ]},
+  bass={6/3:2 4/0:2 | 6/3:2 5/0:2},
+  picking=p i m a p i m a]{
+  "G" g2 g4 a4 | b2 "Am" a4 b4 ||
+}
+```
+
+- **The staff** has the notes of the score as one voice. Words, chord names or boxes, strums, dynamics and hairpins belong to them, and they say which barline is printed.
+- **The tab** has `tabnotes`, and [`bass`](#a-second-voice) and [`picking`](#the-letters-of-the-picking-hand) with them. It is set as [tab alone](#tab-alone), with its rhythm beside it: over and under the
+  lines if there is a bass, and under them if not. Rests, slurs and marks are there too.
+- **Its bars** go under those of the notes as the bars of a bass do: from the first whole bar on, or from the upbeat if the first is as short, and with the same warnings. Lines are broken for both parts
+  together.
+- **Strings** are written or [chosen](#the-string) as elsewhere. A chord that is named over the melody counts for what is picked under it. The key counts in both parts, and an accidental in its own alone.
+- **Each has its own barlines**, for each has its own player.
+
+`tabnotes` put the tab there, and `tab` need not be written. With `staff=false` they are an error: what the tab has is then the notes of the score.
 
 ### The letters of the picking hand
 
@@ -486,7 +515,7 @@ Of the tab and the capo.
 |---|---|---|
 | `musictuning` | the open strings, from the thickest to the thinnest | `e, a, d g b e'` |
 | `musictabgap` | from one line of the tab to the next | 1.5 times `musicgap` |
-| `musictabdrop` | from the lowest ink of the staff, with its notes, or of the words under it, to the first line of the tab | 2.5 times `musicgap` |
+| `musictabdrop` | from the lowest ink of the staff, with its notes, or of the words under it, to the first line of the tab, or with `tabnotes` to the stems over that | 2.5 times `musicgap` |
 | `musictabstyle` | style of the frets | `drawingstyle`, `\sffamily`, 1.9 times `musicgap` |
 | `musicpickingstyle` | style of the letters of the picking hand | `musiclyricstyle`, `\itshape`, 2.4 times `musicgap` |
 | `musiccapostyle` | style of "Capo 3" | `musiclyricstyle` |
@@ -590,7 +619,7 @@ A bass note whose string is not known. Write `5b4`, or give the chord a shape:
 \score: the bass note 'b4' needs its string, as in 5b4, or a chord with a \chordshape before it, whose lowest string it takes (line 1, column 1):
 ```
 
-A bar of the bass that is not as long, and bars that it has too few or too many of:
+A bar of the bass that is not as long, and bars that it has too few or too many of. For `tabnotes` the same is said of `the tab`:
 
 ```texish error
 \score[time=3/4, bass={g,2 | g,2.}]{g2. | a2. | b2. ||}
@@ -659,6 +688,16 @@ What is no finger:
 
 ```text
 \score: 'x' is no finger; they are p, i, m, a and c, or _ for none (line 1, column 1):
+```
+
+A part for the tab under a staff, and no staff:
+
+```texish error
+\score[staff=false, tabnotes={3/0:1}]{g1}
+```
+
+```text
+\score: with staff=false there is no staff for the notes, and tabnotes are for a tab under one; for tab alone write what the tab has as the notes of the score: \score[tab, staff=false]{…} (line 1, column 1):
 ```
 
 Neither a staff nor a tab:
