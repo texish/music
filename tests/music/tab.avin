@@ -428,7 +428,7 @@ messages()
 
 @test("an option that the package does not have is an error beside a tab")
 unknownOptions()
-  for option in ["inner={g1}", "picking=p"] do
+  for option in ["inner={g1}", "pickings=p"] do
     for staves in ["tab", "tab, staff=false"] do
       val name = option.takeWhile(_ != '=')
       val failure = failureOf(s"\\score[$staves, $option]{g}")
