@@ -1,0 +1,307 @@
+module music
+
+// A second voice, `bass`, on the staff: its bothStems, its heads and rests beside those of the notes, its curves and marks, and its bars.
+import texish.layout.PictureOp
+
+import texish.testing.{assertNear, labelsIn, opsOf, Stamp}
+
+private val fermataBelow = 0xe4c1
+private val tenutoBelow = 0xe4a5
+
+private voices(notes: string, bass: string, options: string = "") -> Vector[PictureOp] =
+  val more = if options contains "time=" then options else s"time=none, $options"
+  musicIn(s"\\score[bass={$bass}, $more]{$notes}")
+
+// The height of the lowest line of the staff, which is higher where the bass needs the room.
+private foot(ops: Vector[PictureOp]) -> real =
+  levelLines(ops).filter(_.from.0 == 0.0).map(_.from.1).distinct.sorted.reverse(4)
+
+private data VoiceStem(x: real, top: real, low: real)
+
+private bothStems(ops: Vector[PictureOp]) -> Vector[VoiceStem] =
+  segmentsWhere(ops, w -> (w - stemWidth).abs < 0.000000001)
+    .filter(_.isUpright)
+    .map(s -> VoiceStem(s.from.0, s.from.1 max s.to.1, s.from.1 min s.to.1))
+    .sortBy(s -> (s.x, -s.top))
+
+// For each head, from left to right and from the top, whether a stem goes up or down from it.
+private ways(ops: Vector[PictureOp]) -> string =
+  val found = bothStems(ops)
+  heads(ops)
+    .sortBy(h -> (h.x, -h.y))
+    .map(h ->
+      val up = found.exists(s -> (s.low - h.y - 1.2).abs < 0.01 and 0.0 <= s.x - h.x <= 6.0)
+      val down = found.exists(s -> (h.y - s.top - 1.2).abs < 0.01 and 0.0 <= s.x - h.x <= 6.0)
+      if up and down then "x" else if up then "u" else if down then "d" else "-")
+    .mkString("")
+
+private at(ops: Vector[PictureOp], code: int) -> Vector[Stamp] = stamped(ops, code).sortBy(_.x)
+
+@test("the bothStems of the notes go up and those of the bass down, in every bar in which the bass has a note or a rest")
+bassStemWays()
+  assertEq(ways(voices("c'4 d'4 | c'4 d'4", "e4 f4 | s2")), "ududdd")
+  assertEq(ways(voices("c'4 d'4 | c'4 d'4", "s2 | r4 e4")), "dduud")
+  // a stem is an octave long, and reaches the middle line
+  val drawn = voices("g'4", "c4")
+  // from a little beside the middle of the head
+  for s in bothStems(drawn) do assertNear(s.top - s.low, 26.8, 0.001)
+  // a beam goes the way of its voice
+  val beamed = voices("[ c'8 d'8 ]", "[ c8 d8 ]")
+  val found = beams(beamed).sortBy(_.from.1)
+  assertEq(found.length, 2)
+  assert(found(0).from.1 < foot(beamed) - 8.0)
+  assert(found(1).from.1 > foot(beamed) + 40.0)
+
+@test("a bass of time without a sign alone changes nothing")
+bassSilentBass()
+  for bass in ["s1 | s1", "s2 s2 | s2. s4", "| s1 | s1 ||"] do
+    assertEq(
+      voices("c'2 g4 r4 | d1 ||", bass, "time=4/4").toString,
+      musicIn(raw"\score[time=4/4]{c'2 g4 r4 | d1 ||}").toString,
+    )
+
+@test("two notes of one pitch are one head with two bothStems where they look the same, and else two side by side")
+bassSharedHeads()
+  for (notes, bass) in [("g4", "g4"), ("g8", "g4"), ("g2", "g2"), ("g4.", "g4."), ("+g4", "+g4")] do
+    val drawn = voices(notes, bass)
+    assertEq(heads(drawn).length, 1, s"$notes $bass")
+    assertEq(bothStems(drawn).length, 2, s"$notes $bass")
+    assertEq(stamped(drawn, augmentationDot).length, if notes contains "." then 1 else 0)
+    assertEq(stamped(drawn, sharpSign).length, if notes contains "+" then 1 else 0)
+  for (notes, bass, apart) in [
+    ("g4", "g2", 6.0),
+    ("g4.", "g4", 6.0),
+    ("g1", "g1", 6.0),
+    ("g2", "g1", 6.0),
+  ] do
+    val drawn = voices(notes, bass)
+    val found = heads(drawn)
+    assertEq(found.length, 2, s"$notes $bass")
+    assertNear(found(1).x - found(0).x, apart, 0.001)
+
+@test("a second has its bothStems in line, and a bass over the notes stands past the stem and the flag of the note")
+bassBesideHeads()
+  val second = voices("a4", "g4")
+  val (two, both) = (heads(second), bothStems(second))
+  assert(two(1).x > two(0).x + 3.0)
+  assertNear(both(0).x, both(1).x, 0.001)
+  // a third has its heads in one column
+  val third = heads(voices("b4", "g4"))
+  assertNear(third(0).x, third(1).x, 0.001)
+  val crossed = voices("c4", "g4")
+  assertNear(heads(crossed)(1).x - heads(crossed)(0).x, 8.0, 0.001)
+  val flagged = voices("c8", "g4")
+  assertNear(heads(flagged)(1).x - heads(flagged)(0).x, 14.0, 0.001)
+  // and what follows is as much farther away
+  val after = heads(voices("c64 c4", "g64 s4")).sortBy(_.x)
+  assert(after(2).x > after(1).x + 6.0)
+
+@test("the notes stand where they stand without a bass that moves with them")
+bassSamePlaces()
+  val alone = heads(musicIn(raw"\score[time=4/4]{g'4 a'2 g'4 | f'1 ||}")).map(_.x)
+  val drawn = voices("g'4 a'2 g'4 | f'1 ||", "c4 d2 c4 | d1", "time=4/4")
+  val upper = heads(drawn).filter(_.y > foot(drawn) + 20.0).map(_.x).sorted
+  for (a, b) in alone.zip(upper) do assertNear(a, b, 0.001)
+
+@test("the distances go by the shortest note that sounds, in any voice")
+bassDistances()
+  val quarters = heads(voices("g'2 g'2 |", "c4 c4 c4 c4", "time=4/4")).map(_.x).distinct.sorted
+  for step in steps(quarters) do assertNear(step, noteAdvance, 0.001)
+  // where the quarters are held over the beat, each part has its share
+  val shared = heads(voices("g'4. g'8 |", "c4 c4")).map(_.x).distinct.sorted
+  val even = heads(musicIn(raw"\score[time=none]{c4 c8 c8 |}")).map(_.x)
+  assertNear(shared(1) - shared(0), even(1) - even(0), 0.001)
+  assertNear(shared(2) - shared(1), (even(1) - even(0)) / 2.0, 0.001)
+
+@test("the accidentals of a moment are in columns, a sign of two voices on one pitch is there once, and it holds in both")
+bassSigns()
+  // a seventh apart they are in one column, and nearer in two
+  val far = at(voices("+f'4", "+f4"), sharpSign)
+  assertNear(far(0).x, far(1).x, 0.001)
+  val near = voices("+g4", "+c4")
+  val two = at(near, sharpSign)
+  assertEq(two.length, 2)
+  assertNear(two(1).x - two(0).x, 8.0, 0.001)
+  // the highest is next to the heads, and the first note has room for both
+  assert(two(1).y > two(0).y)
+  val plain = voices("g4", "c4")
+  assert(heads(near)(0).x > heads(plain)(0).x + 6.0)
+  // the next voice has the pitch that the sign gave it, in the order of time
+  val fretted = voices("+f4 f4 | f4 f4", "s4 4/4 | 4/4 4/3")
+  assertEq(stamped(fretted, sharpSign).length, 2)
+  assertEq(stamped(fretted, naturalSign).length, 1)
+
+@test("the rests of two voices are two spaces up and down, farther where a note is in the way, and one where they are alike")
+bassRests()
+  rise(notes: string, bass: string, code: int = restQuarter) -> Vector[real] =
+    val drawn = voices(notes, bass)
+    at(drawn, code).map(r -> (r.y - foot(drawn)) / space)
+  assertEq(rise("r4 g4", "c2"), [4.0])
+  assertEq(rise("g'2", "r4 c4"), [0.0])
+  assertEq(rise("r4 g4", "f'4 c4"), [5.0])
+  assertEq(rise("c4 g4", "r4 c4"), [-3.0])
+  assertEq(rise("r4 g4", "r4 c4"), [2.0])
+  assertEq(rise("r2 g4", "r4 c2"), [0.0])
+  assertEq(rise("r4 g4", "s4 s4"), [2.0])
+  assertEq(rise("g4 r4", "s4 r4"), [2.0])
+  // off the staff a whole rest has a line of its own
+  assertEq(rise("r1", "c4 c4 c4 c4", rowWholeRest), [5.0])
+  assertEq(rise("r1", "c4 c4 c4 c4", restWhole), [])
+
+@test("a whole rest alone in the bar of the bass stands in the middle of it, and lasts as long as the bar")
+bassMiddleRest()
+  val source = raw"\score[time=3/4, bass={r1 | g,2.}]{e'4 f'4 g'4 | a'2. ||}"
+  assertEq(warningsOf(source), [])
+  val drawn = musicIn(source)
+  val rest = stamped(drawn, restWhole, rowWholeRest)(0)
+  assertNear(rest.x + 3.0, (heads(drawn)(0).x + barlines(drawn)(0).from.0 - 8.0) / 2.0, 0.001)
+
+@test("slurs, ties and marks of the notes are over them, and those of the bass under them")
+bassSides()
+  val drawn = voices("( d'4 e'4 ) g4- g4", "( c4 d4 ) c4- c4")
+  val arcs = arcsOf(drawn).sortBy(_.low.head.1)
+  assertEq(arcs.length, 4)
+  val (low, found) = (foot(drawn), heads(drawn))
+  for arc in arcs take 2 do assert(arc.span.1 < low - 4.0, s"${arc.span}")
+  for arc in arcs drop 2 do assert(arc.span.0 > low + 8.0, s"${arc.span}")
+  // a tie begins beside the stem that is on its side, and not in it
+  val tie = arcs.filter(a -> a.low.head.0 > found(2).x).maxBy(_.span.0)
+  assertNear(tie.low.head.0, found(2).x + 6.0 + 2.8, 0.001)
+  // marks are past the ends of the bothStems
+  val marked = voices("d'4! d'4>", "c4= c4;")
+  assert(stamped(marked, accentAbove)(0).y > bothStems(marked).map(_.top).max)
+  assertEq(stamped(marked, accentBelow, staccatoBelow), [])
+  assert(stamped(marked, tenutoBelow)(0).y < bothStems(marked).map(_.low).min)
+  assert(stamped(marked, fermataBelow)(0).y < bothStems(marked).map(_.low).min)
+  assertEq(stamped(marked, fermataAbove), [])
+
+@test("the dot of the bass is in the space under a line, and that of a note past a head beside it")
+bassDots()
+  val drawn = voices("g'4.", "g4.")
+  val (found, low) = (stamped(drawn, augmentationDot).sortBy(_.y), foot(drawn))
+  assertNear(found(0).y - low, 4.0, 3.1)
+  assert(found(0).y < low + 8.0 < found(1).y)
+  val beside = voices("a4.", "g4")
+  assert(stamped(beside, augmentationDot)(0).x > heads(beside)(1).x + 6.0)
+
+@test(
+  "the bass begins with the first whole bar, or with the upbeat if its own first bar is as short"
+)
+bassUpbeats()
+  val notes = "d4 | g2 a4 | b2 a4 | d2 ||"
+  for bass in ["g,2. | g,2. | g,2", "s4 | g,2. | g,2. | g,2", "g,4 | g,2. | g,2. | g,2"] do
+    for time in ["3/4", "none"] do
+      val source = s"\\score[time=$time, bass={$bass}]{$notes}"
+      assertEq(warningsOf(source), [], source)
+      val drawn = musicIn(source)
+      val low = heads(drawn).filter(h -> h.y < foot(drawn) - 8.0).map(_.x).sorted
+      val upper = heads(drawn).filter(h -> h.y >= foot(drawn) - 8.0).map(_.x).sorted
+      assertEq(low.length, if bass startsWith "g,4" then 4 else 3)
+      assertNear(low.last, upper.last, 0.001)
+      assertNear(low(0), upper(if bass startsWith "g,4" then 0 else 1), 0.001)
+
+@test("a bass whose bars do not fit those of the notes is warned of, at its place")
+bassBarWarnings()
+  for (options, bass, said) in [
+    ("time=3/4", "g,2. | g,2 | g,2.", "bar 2 of the bass lasts 2/4, and the time is 3/4"),
+    ("time=none", "g,2. | g,4 | g,2.", "bar 2 of the bass lasts 1/4, and the bar of the notes 3/4"),
+    ("time=3/4", "g,2. | g,2.", "the bass has 2 bars, and the notes have 3; the last has none"),
+    ("time=3/4", "g,2.", "the bass has 1 bar, and the notes have 3; the last 2 have none"),
+    (
+      "time=3/4",
+      "g,2. | g,2. | g,2. | g,2. | g,1",
+      "the bass has 5 bars, and the notes have 3; what is over is left out",
+    ),
+  ] do
+    val found = warningsOf(s"\\score[$options, bass={$bass}]{g2. | a2. | b2. ||}")
+    assertEq(found.length, 1, s"$bass: $found")
+    assert(found(0) contains s"\\score: $said", found(0))
+    assert(found(0) contains "line 1", found(0))
+  // what is over is not there
+  assertEq(heads(voices("g2. |", "g,2. | a,2. ||")).length, 2)
+  // the last bar lacks the upbeat, and the bass may fill it
+  for bass in ["g,2. | g,2", "g,2. | g,2."] do
+    assertEq(warningsOf(s"\\score[time=3/4, bass={$bass}]{d4 | g2. | a2 ||}"), [])
+
+@test("what a bass cannot be is an error that says so")
+bassMessages()
+  for tok in ["\"G\"", "!p", "<", ">", "="] do
+    val failure = failureOf(s"\\score[bass={$tok g,2.}]{g2.}")
+    assert(
+      failure contains s"\\score: the bass has '$tok', which belongs among the notes: chord names, dynamics and hairpins stand there",
+      failure,
+    )
+  assert(
+    failureOf(raw"\score[bass={| |}]{g1}") contains raw"\score: there are no notes in the bass"
+  )
+  assert(failureOf(raw"\score[bass={x4}]{g1}") contains "'x4' is no note")
+  assert(failureOf(raw"\score[bass={[ c8 d8}]{g4}") contains "there is a [ with no ] after it")
+  assert(
+    failureOf(raw"\score[time=none, bass={c4}]{[ c8 d8}") contains "there is a [ with no ] after it"
+  )
+  assert(
+    failureOf(raw"\score[bass={[ c8 d8 | e8 ]}]{g4 | g}") contains "a beam goes on over a barline"
+  )
+  for (bass, said) in [
+    ("c4 ( d4", "there is a ( with no ) after it"),
+    ("c4 d4 )", "there is a ) with no ( before it"),
+    ("c4 d4-", "there is no note after the tie of 'd4-'"),
+    ("c4- d4", "the tie of 'c4-' goes to 'd4'"),
+  ] do
+    val found = warningsOf(s"\\score[time=none, bass={$bass}]{( g4 a4 )}")
+    assertEq(found.length, 1, s"$bass: $found")
+    assert(found(0) contains said, found(0))
+
+@test("a slur and a tie of the bass go on over the end of a line, as those of the notes do")
+bassLineBreaks()
+  val source =
+    raw"\score[time=none, width=130, bass={( c2 | d2 ) | e2- | e2}]{g'2 | a'2- | a'2 | g'2 ||}"
+  val lines = scoreBoxes(source).map(opsOf)
+  assertEq(lines.length, 2)
+  // the slur in the first, and the tie of the notes that is cut there, which both lines have
+  assertEq(lines.map(curves), [2, 2])
+  val cut = scoreBoxes(
+    raw"\score[time=none, width=80, bass={( c2 | d2- | d2 )}]{g'2 | a'2 | a'2 ||}"
+  ).map(opsOf)
+  assertEq(cut.length, 3)
+  assertEq(cut.map(curves), [1, 2, 2])
+  for ops in cut do
+    for arc in arcsOf(ops) do
+      assert(arc.span.1 < foot(ops))
+      assert(arc.high.last.0 <= levelLines(ops).map(_.to.0).max + 0.001)
+  // every note is in its line, with its stem
+  assertEq(cut.map(heads).map(_.length), [2, 2, 2])
+  assertEq(cut.map(bothStems).map(_.length), [2, 2, 2])
+
+@test("chord names, strums, words and dynamics are clear of both voices")
+bassAround()
+  val low = voices("!p g4 < g4 g4 = |", "[ g,8 a,8 ] g,4 g,4", "lyrics=one two three")
+  val beam = beams(low)(0)
+  assert(stamped(low, dynamicP)(0).y + 8.0 < beam.from.1 - 2.0)
+  assert(hairpins(low).forall(h -> h.from.1 < beam.from.1))
+  // a bass over the notes is under the name that is over them
+  nameHeight(bass: string) -> real =
+    val drawn = voices("\"Cmaj7\" c2", bass)
+    labelsIn(drawn)(0).y - foot(drawn)
+  assert(nameHeight("c'''2") > nameHeight("c2") + 20.0)
+  strumHeight(bass: string) -> real =
+    val drawn = voices("c2", bass, "strums=d2")
+    segmentsWhere(drawn, _ -> true).filter(_.isUpright).map(s -> s.from.1 max s.to.1).max
+      - foot(drawn)
+  assert(strumHeight("c'''2") > strumHeight("c2") + 20.0)
+  // strums have their places between the notes of the bass
+  val strummed = voices("g'2. |", "c4 e4 e4", "strums=d4 d8 u8 d4, time=3/4")
+  assertEq(heads(strummed).length, 4)
+  val places = heads(strummed).map(_.x).distinct.sorted
+  assertNear(places(1) - places(0), places(2) - places(1), 0.001)
+
+@test("the notes alone say which barline is printed, and the bass may have any")
+bassBarSigns()
+  val drawn = voices("|: g2. | a2. :|", "c2. || d2. |.", "time=3/4")
+  val same = voices("|: g2. | a2. :|", "|: c2. | d2. :|", "time=3/4")
+  assertEq(drawn.toString, same.toString)
+  assertEq(barlines(drawn).length, 3)
+  // over a sign in the middle of a bar the bass goes on
+  val middle = raw"\score[time=3/4, bass={c2. | d2. | e2.}]{g2. | a2 :| b4 | c'2. ||}"
+  assertEq(warningsOf(middle), [])
+  assertEq(heads(musicIn(middle)).length, 7)

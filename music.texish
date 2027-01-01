@@ -181,6 +181,15 @@
 \newcommand{\musicStrumBarWrong}[bar, has, other]{\musicSayAtStrum{\textbackslash{}score: bar \bar of the strums lasts \has, and \if {given(msTimeGiven)}the time is \msTimeGiven\else the bar of the notes \other\fi}}
 \newcommand{\musicStrumsUneven}[bars: value, of: value]{\musicSayAtStrum{\textbackslash{}score: the strums are \the{bars} \if {bars = 1}bar\else bars\fi, and the notes have \the{of}; \if {bars > of}what is over is left out\else they begin again, and the last time not all are used\fi}}
 
+// The mistakes and the warnings of another voice, which is named as its option is, and the two notes that want one string.
+\newcommand{\musicNoVoice}[name]{\error{\textbackslash{}score: there are no notes in the \name}}
+\newcommand{\musicNotInVoice}[name, tok]{\error{\textbackslash{}score: the \name has '\tok', which belongs among the notes: chord names, dynamics and hairpins stand there}}
+\newcommand{\musicOneString}[first, second, string]{\error{\textbackslash{}score: '\first' and '\second' are both on string \string, and a string sounds one at a time}}
+\newcommand{\musicStringsOut}[tok]{\error{\textbackslash{}score: there is no string left for the note '\tok'; write the strings of the others, as in 6g,}}
+\newcommand{\musicVoiceBarWrong}[name, bar, has, other]{\musicSayAtVoice{\textbackslash{}score: bar \bar of the \name lasts \has, and \if {given(other)}the bar of the notes \other\else the time is \msTimeGiven\fi}}
+\newcommand{\musicVoiceShort}[name, bars: value, of: value]{\musicSayAtVoice{\textbackslash{}score: the \name has \the{bars} \if {bars = 1}bar\else bars\fi, and the notes have \the{of}; the last \if {of - bars = 1}has\else\the{of - bars} have\fi{} none}}
+\newcommand{\musicVoiceLong}[name, bars: value, of: value]{\musicSayAtVoice{\textbackslash{}score: the \name has \the{bars} bars, and the notes have \the{of}; what is over is left out}}
+
 // Everything below is code: the package sets no literal text of its own (syllables and chord names come from
 // the document), so its whitespace only separates and never adds space beside a score set inside a line.
 \codesyntax
@@ -328,7 +337,7 @@
 // list left to right. The bottom staff line sits at y = musicpad; a pitch's vertical position is half the
 // staff space per diatonic step above it. The font size fs is four staff spaces, so a SMuFL glyph's own
 // units (where the staff space is a quarter of the em) come out one staff space = musicgap points.
-\newcommand{\score}[lyrics=, key=C, time=C, clef=treble, width: value = "auto", scale: value = 1, chordboxes: switch = musicchordboxes, strums=, tab: switch = false, staff: switch = true, tuning=, capo=, notes]{{
+\newcommand{\score}[lyrics=, key=C, time=C, clef=treble, width: value = "auto", scale: value = 1, chordboxes: switch = musicchordboxes, strums=, bass=, tab: switch = false, staff: switch = true, tuning=, capo=, notes]{{
   \set msList {\seq{\notes}}
   // As words they stay as they are written; an item of a list that can be read as a number is one, and 4e4 would be 40000.
   \if {size(\words{\notes}) = size(msList)} \set msList {\words{\notes}} \fi
@@ -446,14 +455,32 @@
   \if {not msStaff} \set msStaffTall = {tbTall / g} \fi
   \musicSignPlan
   \musicSpacePlan
-  \if {msTab} \musicFrets \fi
+  // The other voices, each after the one before it in the same lists. What follows holds for them all, by the places of their notes.
+  \global\set msMany {\size{\msList}}
+  \global\set msOthers {\seq{}}
+  \global\set msOtherOf {\map{}}
+  \global\set msWayOf {\map{}}
+  \global\set voEvents {\seq{}}
+  \global\set msLongRests {\map{}}
+  \set msStrumList {\seq{\strums}}
+  \set msBass {\bass}
+  \if {given(msStrumList) or given(msBass)} \musicBars \fi
+  \if {given(msBass)} \musicVoice{bass}{\bass} \fi
+  \set msSeveral = {size(msOthers) > 0}
+  \if {msSeveral} \musicVoiceTimes \fi
+  \global\set msAsideOf {\map{}}
+  \global\set msMerged {\map{}}
+  \global\set msDotAt {\map{}}
+  \global\set msRestAt {\map{}}
+  \global\set msSignAt {\map{}}
   // The strums have their places in time, as the notes have, and everything that begins at one time has one place in the score.
   \global\set skHigh {0}
   \global\set skEvents {\seq{}}
-  \global\set msLongRests {\map{}}
-  \set msStrumList {\seq{\strums}}
   \if {given(msStrumList)} \musicStrumPlan \fi
   \musicMoments
+  \musicPitches
+  \if {msSeveral} \musicMeet \fi
+  \if {msTab} \musicFrets \fi
   \musicColumns
   // A tab has no signs for the key.
   \set msKeyN = {\if {msStaff}\the{abs(msKeyCount)}\else 0\fi}
@@ -554,6 +581,12 @@
   \global\set msSlurCut {0}
   \global\set msTie {0}
   \global\set msTiePending {0}
+  \global\set msTieY {0}
+  \global\set slpSide {0}
+  \global\set slpArc {0}
+  \global\set msTieSide {0}
+  \global\set msVoice {1}
+  \global\set msCurves {\map{}}
   \global\set msHair {0}
   \global\set msHairArmed {0}
   \global\set msDynArmed {0}
@@ -618,7 +651,11 @@
     \else \set j = {j + 1} \fi}
   \musicBreakAt{start}{coN}
   \if {size(msSysStart) > 1}\if {coFull[coN] - coFull[first] < 0.5 * (msAvail - msLeadN)} \musicBreakShare \fi\fi
-  \global\set msSysEnd = {put(msSysEnd, size(msSysEnd), size(msList))}
+  \global\set msSysEnd = {put(msSysEnd, size(msSysEnd), msMany)}
+  // Of every other voice the places of its first and its last token in each system, of which there may be none; and in msLineEnds the last of every
+  // voice in each.
+  \global\set msVoiceSys {\seq{}}
+  \global\set msLineEnds {\msSysEnd}
   \set k {0}
   \set from {0}
   \set wide {1}
@@ -730,6 +767,21 @@
   \global\set msSysLead = {append(msSysLead, lead + plX[a - first + 1])}
   \for\j{\range{\the{a - first + 1}}{\size{\plX}}}{\global\set coX = {append(coX, from + plX[j])}}
   \for\i{\range{\s}{\e}}{\global\set msTokX = {put(msTokX, i, coX[min(msColOf[i], b)])}}
+  \if {msSeveral}
+    \set ranges {\seq{}}
+    \for\n{\range{1}{\size{\msOthers}}}{
+      \set voice = {msOthers[n]}
+      \set first = {\if {k = 1}\the{voice.from}\else\the{last(msVoiceSys)[n][2] + 1}\fi}
+      \set end = {first - 1}
+      \for\i{\range{\first}{\the{voice.to}}}{
+        \if {msColOf[i] <= b}
+          \set end {\i}
+          \global\set msTokX = {put(msTokX, i, coX[msColOf[i]] + musicAside(i))}
+        \fi}
+      \if {end >= first} \global\set msLineEnds = {append(msLineEnds, end)} \fi
+      \set ranges = {append(ranges, \seq{\first \end})}}
+    \global\set msVoiceSys = {append(msVoiceSys, ranges)}
+  \fi
   \global\set msSysStop = {append(msSysStop, from + plEnd + tail)}
   \keep\set from = {from + plEnd + g}}
 
@@ -781,8 +833,42 @@
     \musicSystemOpen{lead}
     \musicWalk{\msSlice}
     \if {k < msSysN} \musicSystemClose \else \musicLyricExtend \fi
+    \if {msSeveral}
+      \musicCurvesKeep{1}
+      \for\n{\range{1}{\size{\msOthers}}}{\musicVoiceDraw{n}{\the{msVoiceSys[k][n]}}}
+      \musicCurvesTake{1}
+    \fi
     \if {skN > 0} \musicStrumsDraw{\lead} \fi
   }}
+
+// Another voice in a system, from its token at the place from[1] to that at from[2]. Its slurs and ties go on from line to line by themselves.
+\newcommand{\musicVoiceDraw}[n: value, from: value]{
+  \global\set msVoice = {n + 1}
+  \musicCurvesTake{msVoice}
+  \musicCurvesOpen
+  \musicSlice{\the{from[1]}}{\the{from[2]}}
+  \global\set msTokI = {from[1] - 1}
+  \musicWalk{\msSlice}
+  \if {syCut} \musicCurvesClose \fi
+  \musicCurvesKeep{msVoice}
+  \global\set msVoice {1}}
+
+// What is open of the slurs and ties of a voice, put by while others are drawn, and taken up again.
+\newcommand{\musicCurvesKeep}[voice: value]{
+  \global\mapset msCurves {\voice} {\map{slur {\msSlur} started {\msSlurStarted} cut {\msSlurCut} side {\slpSide} arc {\slpArc}
+    tie {\msTiePending} height {\msTieY} tieside {\msTieSide}}}}
+
+\newcommand{\musicCurvesTake}[voice: value]{
+  \set had {\map{slur 0 started 0 cut 0 side 0 arc 0 tie 0 height 0 tieside 0}}
+  \if {voice in msCurves} \set had = {msCurves[voice]} \fi
+  \global\set msSlur = {had.slur}
+  \global\set msSlurStarted = {had.started}
+  \global\set msSlurCut = {had.cut}
+  \global\set slpSide = {had.side}
+  \global\set slpArc = {had.arc}
+  \global\set msTiePending = {had.tie}
+  \global\set msTieY = {had.height}
+  \global\set msTieSide = {had.tieside}}
 
 // The tokens from position a to b of the score, into msSlice.
 \newcommand{\musicSlice}[a, b]{
@@ -800,13 +886,7 @@
 // At the end of a system that is not the last, finish what is still open: a slur, a tie and a hairpin to the end of the
 // staff, and a word's hyphen just after its syllable.
 \newcommand{\musicSystemClose}{
-  \if {msSlur = 1 and msSlurStarted = 1}
-    \global\set msSlurXen {\msStaffEnd}
-    \global\set msSlurCut {1}
-    \musicSlurEnd
-    \global\set msSlurStarted {0}
-  \fi
-  \if {msTiePending = 1} \musicDrawTie{\msTieXop}{\msTieY}{\msStaffEnd}{\msTieSide} \fi
+  \musicCurvesClose
   \if {msHair > 0}
     \global\set msNoteX {\msStaffEnd}
     \musicHairpinEnd
@@ -822,14 +902,26 @@
   \musicLyricExtend
   \global\set msLyrHeld {\scHeld}}
 
+\newcommand{\musicCurvesClose}{
+  \if {msSlur = 1 and msSlurStarted = 1}
+    \global\set msSlurXen {\msStaffEnd}
+    \global\set msSlurCut {1}
+    \musicSlurEnd
+    \global\set msSlurStarted {0}
+  \fi
+  \if {msTiePending = 1} \musicDrawTie{\msTieXop}{\msTieY}{\msStaffEnd}{\msTieSide} \fi}
+
 // At the start of a system after the first, take up what the last one left open: a slur, a tie or a hairpin continues
 // from just before the first note, a slur and a tie from syFrom.
 \newcommand{\musicSystemOpen}[lead: value]{
-  \global\set msSlurFrom {\syFrom}
-  \global\set msTieXop {\syFrom}
+  \musicCurvesOpen
   \global\set msHairXst = {lead - 0.5 * g}
   \global\set msLyrPrevR = {lead - 1.2 * g}
   \global\set msLyrTo {\msLyrPrevR}}
+
+\newcommand{\musicCurvesOpen}{
+  \global\set msSlurFrom {\syFrom}
+  \global\set msTieXop {\syFrom}}
 
 // The five staff lines, across the whole picture, so that they are flush with the text around them.
 \newcommand{\musicStaffLines}{
@@ -880,13 +972,14 @@
       \musicChordName{\tok}
       \global\set msChordPend {\msChordStr}
     \else \if {tok in musicBarlines}
-      \musicBarSign{\if {syCut and msTokI = syE}\the{msSignEnd[msTokI]}\else\the{msSignOf[msTokI]}\fi}
+      // Only the notes say which barline is printed.
+      \if {msVoice = 1}\musicBarSign{\if {syCut and msTokI = syE}\the{msSignEnd[msTokI]}\else\the{msSignOf[msTokI]}\fi}\fi
     \else
       \musicNote{\tok}
       // A sung note takes its syllable (a rest takes none, and ends one that is held), and a note or rest the chord
       // name waiting for it.
-      \if {msLyr = 1}\if {msLetter in "rs"}\musicLyricExtend\else\musicLyricNote \fi\fi
-      \if {msChordPend != "-"}\musicChordDraw \fi
+      \if {msLyr = 1 and msVoice = 1}\if {msLetter in "rs"}\musicLyricExtend\else\musicLyricNote \fi\fi
+      \if {msVoice = 1 and msChordPend != "-"}\musicChordDraw \fi
     \fi \fi \fi \fi \fi \fi \fi \fi \fi \fi
     \musicWalk{\tail{\items}}
   \fi}
@@ -1162,13 +1255,15 @@
 // musicPlace, from that and the time, where it stands. What the notes need of one another is in msNeeds, an entry
 // {to from by end} for each need: the token at the place `to` begins at least `by` after the one at the place `from`; and where
 // `end` is 1, only if a line ends there. There is one
-//   - between a note and the next, for the head, a dot and a flag (musicSpaceLength), and for an accidental (musicSpaceAcc);
 //   - between two syllables, which come no closer than musiclyricgap, with room for a hyphen besides when the two are one
 //     word; and between a syllable, a dynamic or a chord box and a barline that ends a line;
-//   - between two chord names, of musicchordgap besides the first, or two boxes, of musicchordboxgap.
+//   - between two chord names, of musicchordgap besides the first, or two boxes, of musicchordboxgap;
+//   - between two numbers in a tab (musicFrets).
+// What notes need for their heads and signs, musicHeadNeeds finds, in all voices together.
 // A barline is as far from the note after it wherever it stands, so it has that distance in msTokMin.
 // The pass keeps what it reads of each note, by its token's place in the list: msStepOf, msDurOf (0 for what is no note) and
-// msRestOf (1 for a rest, 2 for time without a sign, which takes room as a note does) and msDotOf; in msHeadsOf the heads of the note with their pitches (musicPitch); and in msInks, as {token by}, how far syllables, names and dynamics go, and in msNames names and boxes alone. With a time it adds up the bars.
+// msRestOf (1 for a rest, 2 for time without a sign, which takes room as a note does) and msDotOf; in msInkOf how far its head goes, and in
+// msRoomOf how far from it the next may be; in msHeadsOf the heads of the note, whose pitches musicPitches finds; and in msInks, as {token by}, how far syllables, names and dynamics go, and in msNames names and boxes alone. With a time it adds up the bars.
 \newcommand{\musicSpacePlan}{
   \global\set msNeeds {\seq{}}
   \global\set msInks {\seq{}}
@@ -1183,23 +1278,18 @@
   \global\set msRestOf {\seq{}}
   \global\set msDotOf {\seq{}}
   \global\set msHeadsOf {\seq{}}
-  \global\set ptSigns {\map{}}
-  \global\set ptTie {0}
-  \global\set ptIndex {none}
-  \global\set ptPitch {none}
+  \global\set msInkOf {\seq{}}
+  \global\set msRoomOf {\seq{}}
   \global\set spBeam {0}
   \global\set brHas {0}
   \global\set brN {0}
   \global\set brUp {0}
   \global\set brNotes {0}
   \global\set brCut {0}
-  // The note or the barline before, and how far its ink goes; the note with the last syllable, with the last name or box and
+  // The note or the barline before; the note with the last syllable, with the last name or box and
   // with the last dynamic, 0 where there is none, and how far from the head of it the next may begin. spDynW is the width of the dynamic
   // that waits for its note.
   \global\set spPrev {0}
-  \global\set spPrevInk {0}
-  \global\set spPrevNeed {0}
-  \global\set spFirstAcc {0}
   \global\set spWordTok {0}
   \global\set spWordEnd {0}
   \global\set spNameTok {0}
@@ -1208,13 +1298,13 @@
   \global\set spDynEnd {0}
   \global\set spDynW {0}
   \global\set msBarEnds {\seq{}}
+  \global\set msBarBad {\seq{}}
   \musicSpaceWalk{\msList}
   \musicBarEnd{0}
-  // What follows the last note where no barline ends the notes.
-  \set spI = {size(msList) + 1}
-  \if {spPrev > 0 and msDurOf[max(spPrev, 1)] > 0}
-    \musicNeed{spPrev}{spPrevNeed}{0}
-    \if {spNameTok > 0} \musicNeed{spNameTok}{spNameEnd - (\if {msBoxes}\musicchordboxgap\else 0\fi)}{0} \fi
+  // What follows the last note where no barline ends the notes. It has the place 0 in msNeeds.
+  \set spI {0}
+  \if {spPrev > 0 and msDurOf[max(spPrev, 1)] > 0 and spNameTok > 0}
+    \musicNeed{spNameTok}{spNameEnd - (\if {msBoxes}\musicchordboxgap\else 0\fi)}{0}
   \fi
   \if {msSylN > spJ - 1} \musicWordsLeft{msSylN}{spJ - 1} \fi}
 
@@ -1234,11 +1324,7 @@
     \global\set spMin {0}
     \musicTokKind{\st}
     \set spI = {size(msTokReach) + 1}
-    \global\set msDurOf {\append{\msDurOf}{0}}
-    \global\set msRestOf {\append{\msRestOf}{0}}
-    \global\set msDotOf {\append{\msDotOf}{0}}
-    \global\set msStepOf {\append{\msStepOf}{0}}
-    \global\set msHeadsOf = {append(msHeadsOf, \seq{})}
+    \musicSpaceNew
     \if {msKind = "chord"}
       \musicChordName{\st}
       \musicChordMeasure{\msChordStr}
@@ -1254,20 +1340,34 @@
     \musicSpaceWalk{\tail{\items}}
   \fi}
 
-// What one note or rest needs of what is before it.
-\newcommand{\musicSpaceNote}[tok]{
-  \musicParse{\tok}
+// A new place in the lists.
+\newcommand{\musicSpaceNew}{
+  \global\set msDurOf {\append{\msDurOf}{0}}
+  \global\set msRestOf {\append{\msRestOf}{0}}
+  \global\set msDotOf {\append{\msDotOf}{0}}
+  \global\set msStepOf {\append{\msStepOf}{0}}
+  \global\set msInkOf {\append{\msInkOf}{0}}
+  \global\set msRoomOf {\append{\msRoomOf}{0}}
+  \global\set msHeadsOf = {append(msHeadsOf, \seq{})}}
+
+// The note or the rest that was read has the place spI.
+\newcommand{\musicSpaceRead}{
   \global\set msDurOf {\put{\msDurOf}{\spI}{\msDur}}
   \global\set msDotOf {\put{\msDotOf}{\spI}{\msDot}}
   \if {msLetter in "rs"}
     \global\set msRestOf = {put(msRestOf, spI, \if {msLetter = "r"}1\else 2\fi)}
   \else
-    \musicPitch
-    \global\set msStepOf = {put(msStepOf, spI, ptIndex - msBase)}
+    \set one {\map{letter {\msLetter} acc {\msAcc} oct {\msOct} tie {\msTie} string {\msString} fret {\msFret} beam {\spBeam}}}
+    \global\set msHeadsOf = {put(msHeadsOf, spI, append(\seq{}, one))}
   \fi
+  \global\set msInkOf = {put(msInkOf, spI, musicHeadWidth(msDur))}
+  \global\set msRoomOf = {put(msRoomOf, spI, musicSpaceLength())}}
+
+// What one of the notes has over and under it, and needs for that.
+\newcommand{\musicSpaceNote}[tok]{
+  \musicParse{\tok}
+  \musicSpaceRead
   \musicBarCount
-  \if {spPrev > 0}\if {msDurOf[spPrev] > 0} \musicNeed{spPrev}{spPrevNeed}{0} \fi\fi
-  \if {msAcc != "none"}\musicSpaceAcc \fi
   \if {msLyr = 1 and msLetter not in "rs"}\musicSpaceSyllable \fi
   \if {spChW > 0}
     \if {spNameTok > 0} \musicNeed{spNameTok}{spNameEnd}{0} \fi
@@ -1284,17 +1384,7 @@
     \musicSpaceInk{spDynW}
     \global\set spDynW {0}
   \fi
-  // What comes next has to clear the head of this note, and the overhang of the ledger line that it sits on or beyond, if it
-  // does.
-  \set sgLed {0}
-  \if {msStaff and msLetter not in "rs"}
-    \set sgSt = {msStepOf[spI]}
-    \if {sgSt <= -2} \set sgLed {1} \fi
-    \if {sgSt >= 10} \set sgLed {1} \fi
-  \fi
-  \global\set spPrev {\spI}
-  \global\set spPrevInk = {musicHeadWidth(msDur) + sgLed * 0.4 * g}
-  \global\set spPrevNeed {\musicSpaceLength}}
+  \global\set spPrev {\spI}}
 
 // How wide the head of a note of this length is.
 \newcommand{\musicHeadWidth}[dur: value]{\the{\if {dur = 1}\msWholeW\else\msHeadW\fi}}
@@ -1391,7 +1481,7 @@
     \global\set brUp {\brHas}
   \else \if {bcDone > 0}
     \global\set brN = {brN + 1}
-    \if {bcDone = 2} \musicBarWrong{\the\brN}{\musicFraction} \fi
+    \if {bcDone = 2} \global\set msBarBad = {append(msBarBad, size(msTokReach) + 1)} \musicBarWrong{\the\brN}{\musicFraction} \fi
   \fi \fi
   \if {bcDone > 0}
     \global\set msBarEnds = {append(msBarEnds, size(msTokReach) + 1)}
@@ -1411,16 +1501,6 @@
   \set frBy {\minimum{\filter\u{\seq{1 2 4 8 16 32 64 128 256}}{abs(brHas * msBarUnit * u - round(brHas * msBarUnit * u)) < 0.0001}}}
   \the{round(brHas * msBarUnit * frBy)}/\the{msBarUnit * frBy}}
 
-// An accidental is drawn to the left of its head (musicAccidental), into the gap after the note or the barline before, so
-// that gap must hold it: from the ink there, three-fifths of a staff space of white, then the sign. The first note of the score
-// has its sign after the clef and the signatures, which leave it a space and a half; what it lacks is added to them
-// (spFirstAcc).
-\newcommand{\musicSpaceAcc}{
-  \set saSt = {msStepOf[spI]}
-  \musicAccLeft{saSt}
-  \if {spPrev > 0} \musicNeed{spPrev}{spPrevInk + 0.75 * g + msAccLeftV}{0}
-  \else \global\set spFirstAcc = {max(0, msAccLeftV - 0.9 * g)} \fi}
-
 // The marks that matter to the spacing: a beam opening and closing, since the notes in it have no flags, and the barlines.
 // What is neither a mark nor a dynamic was meant for a note, and musicParse says what is wrong with it.
 \newcommand{\musicSpaceMark}[tok]{
@@ -1432,9 +1512,7 @@
   \if {tok = "||"} \musicBarEnd{0} \fi
   \if {tok = "|."} \musicBarEnd{2} \fi
   \if {tok in \seq{|: :|}} \musicBarRepeat \fi
-  \if {msSignOf[spI] != "none"} \musicSpaceBar{musicBarReach[msSignOf[spI]]}{musicBarReach[msSignEnd[spI]]} \fi
-  // An accidental holds as far as the end of its bar.
-  \if {tok in musicBarlines and (msBarLen = 0 or brNotes = 0)} \global\set ptSigns {\map{}} \fi}
+  \if {msSignOf[spI] != "none"} \musicSpaceBar{musicBarReach[msSignOf[spI]]}{musicBarReach[msSignEnd[spI]]} \fi}
 
 // A barline in the plan, whose rules and dots reach as far right of its x as `reach`, in staff spaces: where the staff ends
 // if it closes the score, or as far as `end` where it ends another line. The note after it is a space from there, in every line,
@@ -1443,32 +1521,31 @@
   \set sbEnd = {end * g}
   \global\set spReach = {reach * g}
   \global\set spMin = {spReach + g}
-  // The note before it keeps clear of it, with its ledger line.
-  \if {spPrev > 0}\if {msDurOf[spPrev] > 0}
-    \musicNeed{spPrev}{max(spPrevNeed, spPrevInk + 0.8 * g)}{0}
-  \fi\fi
   // Where a line ends here, a syllable, the letters of a dynamic and a chord box end before it does.
   \if {spWordTok > 0} \musicNeed{spWordTok}{spSylEnd - sbEnd}{1} \fi
   \if {spDynTok > 0} \musicNeed{spDynTok}{spDynEnd - sbEnd}{1} \fi
   \if {msBoxes and spNameTok > 0} \musicNeed{spNameTok}{spNameEnd - musicchordboxgap - sbEnd}{1} \fi
-  \global\set spPrev {\spI}
-  \global\set spPrevInk {\spReach}}
+  \global\set spPrev {\spI}}
 
 // ---- The moments ---------------------------------------------------------------
-// Everything that has a place in time is a column: each moment at which a note, a rest or a strum begins, and a barline;
+// Everything that has a place in time is a column: each moment at which a note, a rest or a strum begins, in any voice, and a barline;
 // and what ends the notes where no barline does. Each list has an entry for a column, coN of them:
-//   - coTok, its place in the list: that of the note or the rest which begins or sounds there, or of the barline; for the end, one
+//   - coTok, its place in the list: that of the note or the rest which begins or sounds there among the notes, or of the barline; for the end, one
 //     more than the list has;
+//   - coToks, the places of all the notes and rests that begin there, those of the notes first and then voice by voice;
 //   - coAt, its time from the beginning, as a part of a whole note;
 //   - coTime, how long it is from there to the next column; coNote, the shortest note that sounds from there to that, 0 for a barline and the
 //     end; and coPart, how much of this note falls there.
 //
-// msColOf has the column of a token, that of the next for a mark. What is not among the notes comes as events, in skEvents for the strums: {at of}, the
-// time and the number of the strum. sk… has an entry for each strum that is drawn, skN of them: skCol, its column;
+// msColOf has the column of a token, that of the next for a mark. A barline of another voice has that of the barline among the notes which ends the bar.
+//
+// What is not among the notes comes as events: {at of kind}, in voEvents the time and the place of a note of another voice, with the kind 1, and in
+// skEvents the time and the number of a strum, with the kind 2. sk… has an entry for each strum that is drawn, skN of them: skCol, its column;
 // skTok, the note, by its place in the list, that sounds with it; skPart, how much of that note is over by then; and skWhat, d, u or
-// the string of a bass note.
+// the string of a bass note. Time without a sign, s, of another voice is no event, as nothing stands there.
 \newcommand{\musicMoments}{
   \global\set coTok {\seq{}}
+  \global\set coToks {\seq{}}
   \global\set coAt {\seq{}}
   \global\set msColOf {\seq{}}
   \global\set skCol {\seq{}}
@@ -1476,13 +1553,18 @@
   \global\set skPart {\seq{}}
   \global\set skWhat {\seq{}}
   \global\set moEvents {\skEvents}
+  \if {msSeveral} \global\set moEvents = {sort(concat(\filter\e{\voEvents}{msRestOf[e[2]] != 2}, skEvents), by: _[1])} \fi
+  \global\set moColOf {\map{}}
+  \global\set moEnds {\map{}}
   \global\set moNext {1}
   \set events = {size(moEvents) > 0}
   \set at {0}
   \set bar {1}
-  \for\i{\range{1}{\size{\msList}}}{
+  \for\i{\range{1}{\msMany}}{
+    \set ends {false}
     \if {events}
       \if {bar <= size(msBarShut)}\if {msBarShut[bar] = i}
+        \set ends {true}
         \set bar = {bar + 1}
         \set at = {msBarFrom[bar]}
       \fi\fi
@@ -1492,45 +1574,77 @@
     \if {msDurOf[i] > 0}
       \global\set moTok {\i}
       \global\set moFrom {\at}
-      \global\set moLong = {\if {i in msLongRests}\the{msLongRests[i]}\else\the{musicNoteLength(i)}\fi}
-      \musicMoment{i}{at}
+      \global\set moLong = {musicSounds(i)}
+      \musicMoment{i}{at}{\seq{\i}}
       \if {events} \musicMomentsAt{at} \fi
       \set at = {at + moLong}
-    \else \if {msTokReach[i] > 0} \musicMoment{i}{at} \fi \fi}
-  \if {events} \musicMomentsBefore{at + 1} \fi
+    \else \if {msTokReach[i] > 0} \musicMoment{i}{at}{\seq{}} \fi \fi
+    \if {ends} \global\mapset moEnds {\the{bar - 1}} {\size{\coTok}} \fi}
+  \if {events}
+    \set at = {max(at, last(msBarFrom))}
+    \musicMomentsBefore{at + 1}
+  \fi
   \set ended {false}
   \if {size(coTok) > 0} \set ended = {msDurOf[last(coTok)] = 0} \fi
-  \if {not ended} \musicMoment{size(msList) + 1}{at} \fi
+  \if {not ended} \musicMoment{size(msList) + 1}{at}{\seq{}} \fi
   \global\set coN = {size(coTok)}
   \global\set skN = {size(skCol)}
+  \for\voice{\msOthers}{\musicMomentsMarks{\voice}}
   \musicMomentsLong}
 
-\newcommand{\musicMoment}[i: value, at: value]{
+\newcommand{\musicMoment}[i: value, at: value, all]{
   \global\set coTok = {append(coTok, i)}
+  \global\set coToks = {append(coToks, all)}
   \global\set coAt = {append(coAt, at)}}
 
 // The columns of the events that come before the time `at`, and nothing among the notes begins with them.
 \newcommand{\musicMomentsBefore}[at: value]{
   \while {moNext <= size(moEvents) and moEvents[min(moNext, size(moEvents))][1] < at - 0.0001}{
     \set now = {moEvents[moNext][1]}
-    \musicMoment{moTok}{now}
+    \musicMoment{moTok}{now}{\seq{}}
     \musicMomentsAt{now}}}
 
 // The events of the time `at`, which have the last column.
 \newcommand{\musicMomentsAt}[at: value]{
   \while {moNext <= size(moEvents) and moEvents[min(moNext, size(moEvents))][1] < at + 0.0001}{
-    \set strum = {moEvents[moNext][2]}
-    \global\set skCol = {append(skCol, size(coTok))}
-    \global\set skTok = {append(skTok, moTok)}
-    \global\set skPart = {append(skPart, (at - moFrom) / moLong)}
-    \global\set skWhat = {append(skWhat, musicStrumWhat(strum, moTok))}
+    \set of = {moEvents[moNext][2]}
+    \if {moEvents[moNext][3] = 1}
+      \global\mapset moColOf {\of} {\size{\coTok}}
+      \global\set coToks = {put(coToks, size(coToks), append(last(coToks), of))}
+    \else
+      \global\set skCol = {append(skCol, size(coTok))}
+      \global\set skTok = {append(skTok, moTok)}
+      \global\set skPart = {append(skPart, (at - moFrom) / moLong)}
+      \global\set skWhat = {append(skWhat, musicStrumWhat(of, moTok))}
+    \fi
     \global\set moNext = {moNext + 1}}}
 
-// How long it is from each column to the next, and the shortest note that sounds there.
+// The columns of all that another voice has: a mark has that of the note after it in the bar, and what is after the last note that of the
+// barline which ends the bar, or of the end.
+\newcommand{\musicMomentsMarks}[voice]{
+  \set cols {\seq{}}
+  \set col {0}
+  \set bar {0}
+  \for\i{\reverse{\range{\the{voice.from}}{\the{voice.to}}}}{
+    \if {msOtherOf[i].bar != bar}
+      \set bar = {msOtherOf[i].bar}
+      \set col = {\if {bar in moEnds}\the{moEnds[bar]}\else\the{coN}\fi}
+    \fi
+    \if {i in moColOf} \set col = {moColOf[i]} \fi
+    \set cols = {append(cols, col)}}
+  \global\set msColOf = {concat(msColOf, reverse(cols))}}
+
+// How long the note or the rest at the place i lasts, where a whole rest alone in a bar lasts as long as that.
+\newcommand{\musicSounds}[i: value]{\if {i in msLongRests}\the{msLongRests[i]}\else\the{musicNoteLength(i)}\fi}
+
+// How long it is from each column to the next, and the shortest note that sounds there, in any voice; that of the notes, or of the
+// voice before, where two are as long.
 \newcommand{\musicMomentsLong}{
   \global\set coTime {\seq{}}
   \global\set coNote {\seq{}}
   \global\set coPart {\seq{}}
+  // What sounds in each voice: its place, when it ends, and how long it lasts.
+  \set sounds {\map{}}
   \for\j{\range{1}{\coN}}{
     \set time {0}
     \set note {0}
@@ -1539,11 +1653,26 @@
     \if {i <= size(msList)}\if {msDurOf[i] > 0}
       \set time = {coAt[j + 1] - coAt[j]}
       \set note {\i}
-      \set part = {time / (\if {i in msLongRests}\the{msLongRests[i]}\else\the{musicNoteLength(i)}\fi)}
+      \set long = {musicSounds(i)}
+      \if {msSeveral}
+        \for\t{\the{coToks[j]}}{
+          \set has = {musicSounds(t)}
+          \mapset sounds {\musicVoiceOf{t}} {\seq{\t \the{coAt[j] + has} \has}}}
+        \set long {1000}
+        \for\one{\values{\sounds}}{
+          \if {one[2] > coAt[j] + 0.0001 and one[3] < long - 0.0001}
+            \set note = {one[1]}
+            \set long = {one[3]}
+          \fi}
+      \fi
+      \set part = {time / long}
     \fi\fi
     \global\set coTime = {append(coTime, time)}
     \global\set coNote = {append(coNote, note)}
     \global\set coPart = {append(coPart, part)}}}
+
+// The number of the voice that the token at the place i is in, 1 for the notes.
+\newcommand{\musicVoiceOf}[i: value]{\if {i in msOtherOf}\the{msOtherOf[i].voice}\else 1\fi}
 
 // ---- The columns ---------------------------------------------------------------
 // The columns that musicMoments has found get their distances. A column has in coIdeal how far it is to the
@@ -1578,9 +1707,10 @@
     \global\set coIdeal = {append(coIdeal, ideal)}
     \global\set coMin = {append(coMin, least)}
     \global\set coLess = {append(coLess, 0)}}
+  \musicHeadNeeds
   \for\need{\msNeeds}{
     \set to {\coN}
-    \if {need[1] <= size(msList)} \set to = {msColOf[need[1]]} \fi
+    \if {need[1] > 0} \set to = {msColOf[need[1]]} \fi
     \musicColumnNeed{to}{msColOf[need[2]]}{need[3]}{need[4]}}
   \if {skN > 0} \musicStrumRoom \fi
   \musicPlace{msLeast}{1}{coN}
@@ -1588,23 +1718,70 @@
   \musicPlace{1}{1}{coN}
   \global\set coFull {\plX}}
 
-// The length that sets the measure of the distances, into msShort: the shortest note of a bar, by what it is in most bars, or
+// What the heads of a column need of the one before it in which something stands, in whichever voice: to be clear of its heads, dots and
+// flags, and an accidental also of the ledger lines there, or of a barline.
+//
+// An accidental is drawn to the left of its head (musicAccidental), into the gap after the note or the barline before, so
+// that gap must hold it: from the ink there, three-fifths of a staff space of white, then the sign. The first note of the score
+// has its sign after the clef and the signatures, which leave it a space and a half; what it lacks is added to them
+// (spFirstAcc).
+\newcommand{\musicHeadNeeds}{
+  \global\set spFirstAcc {0}
+  // The column before, how far its ink goes, and how far from it a note may be; less than 0 for a barline, which says it itself.
+  \set from {0}
+  \set ink {0}
+  \set room {-1}
+  \for\j{\range{1}{\coN}}{
+    \set i = {coTok[j]}
+    \if {i > size(msList)}
+      \if {room >= 0} \musicColumnNeed{j}{from}{room}{0} \fi
+    \else \if {msDurOf[i] = 0}
+      // The note before it keeps clear of it, with its ledger line.
+      \if {room >= 0} \musicColumnNeed{j}{from}{max(room, ink + 0.8 * g)}{0} \fi
+      \set from {\j}
+      \set ink = {msTokReach[i]}
+      \set room {-1}
+    \else \if {size(coToks[j]) > 0}
+      \if {room >= 0} \musicColumnNeed{j}{from}{room}{0} \fi
+      \set signs {0}
+      \set nextInk {0}
+      \set room {0}
+      \for\t{\the{coToks[j]}}{
+        \set aside {\musicAside{t}}
+        // A note that sits on a ledger line or beyond it has the overhang of that besides its head.
+        \set led {0}
+        \for\one{\the{msHeadsOf[t]}}{
+          \if {msStaff and (one.step <= -2 or one.step >= 10)} \set led {1} \fi
+          \if {one.acc != "none"}
+            \if {t in msSignAt} \set signs = {max(signs, msSignAt[t] - aside)}
+            \else
+              \global\set msAcc {\one.acc}
+              \musicAccLeft{one.step}
+              \set signs = {max(signs, msAccLeftV)}
+            \fi
+          \fi}
+        \set nextInk = {max(nextInk, aside + msInkOf[t] + led * 0.4 * g)}
+        \set room = {max(room, aside + msRoomOf[t] + (\if {t in msDotAt}\the{max(0, msDotAt[t] - msInkOf[t])}\else 0\fi))}}
+      \if {signs > 0}
+        \if {from > 0} \musicColumnNeed{j}{from}{ink + 0.75 * g + signs}{0}
+        \else \global\set spFirstAcc = {max(0, signs - 0.9 * g)} \fi
+      \fi
+      \set from {\j}
+      \set ink {\nextInk}
+    \fi \fi \fi}}
+
+// The length that sets the measure of the distances, into msShort: the shortest note of a bar, in any voice, by what it is in most bars, or
 // the shorter where two are in as many; three sixteenths where that is longer.
 \newcommand{\musicShortest}{
   \set counts {\map{}}
   \set least {0}
   \global\set msShort {0.1875}
   \set most {0}
-  \for\i{\range{1}{\the{size(msList) + 1}}}{
-    \set ends {true}
-    \if {i <= size(msList)}
-      \set ends = {msTokReach[i] > 0}
-      \if {msDurOf[i] > 0}
-        \set long = {musicNoteLength(i)}
-        \if {least = 0 or long < least} \set least {\long} \fi
-      \fi
-    \fi
-    \if {ends and least > 0}
+  \for\j{\range{1}{\coN}}{
+    \for\i{\the{coToks[j]}}{
+      \set long = {musicNoteLength(i)}
+      \if {least = 0 or long < least} \set least {\long} \fi}
+    \if {least > 0 and (j = coN or coNote[j] = 0)}
       \set least = {min(least, 0.1875)}
       \set had {1}
       \if {least in counts} \set had = {counts[least] + 1} \fi
@@ -1707,6 +1884,252 @@
     \if {plEnd - room < 0.000001 or plSlope <= 0 or spread <= msLeast or steps > 20} \set done {true}
     \else \set spread = {max(msLeast, spread - (plEnd - room) / plSlope)} \fi}}
 
+// ---- The other voices ----------------------------------------------------------
+// Reads another voice, whose option is `name`, and puts it after what is in the lists. Its bars, parted by any barline, go under those of the notes, from the first whole bar
+// on, or from the upbeat if its own first bar is as short. What is over is left out.
+//
+// msOthers has an entry for each of these voices: `name`, and `from` and `to`, the places of its first token and its last. msOtherOf has for each of its tokens
+// the number of the voice, from 2 on, and of the bar of the notes that it is in.
+\newcommand{\musicVoice}[name, notes]{
+  \newcommand{\musicSayAtVoice}[words]{\warningat{\notes}{vcFrom}{\words}}
+  \set tokens {\seq{\notes}}
+  \if {size(\words{\notes}) = size(tokens)} \set tokens {\words{\notes}} \fi
+  // Its bars: the place of the first note among the tokens, that of the last token, how long it is, and whether it is a whole rest alone.
+  \set bars {\seq{}}
+  \set long {0}
+  \set vcFrom {0}
+  \set at {0}
+  \for\t{\tokens}{
+    \set at = {at + 1}
+    \musicTokKind{\t}
+    \if {msKind = "chord" or head(cat("", t)) = "!" or t in \seq{< > =}} \musicNotInVoice{\name}{\t} \fi
+    \if {msKind = "note"}
+      \musicParse{\t}
+      \set rest = {vcFrom = 0 and cat(msLetter, msDur) = "r1"}
+      \if {vcFrom = 0} \set vcFrom {\at} \fi
+      \set long = {long + (1 + msDot / 2) / msDur}
+    \else
+      \if {t not in musicBarlines and t not in \seq{[ ] ( )}} \musicParse{\t} \fi
+      \if {t in musicBarlines and vcFrom > 0}
+        \set bars = {append(bars, \seq{\vcFrom \at \long \rest})}
+        \set long {0}
+        \set vcFrom {0}
+      \fi
+    \fi}
+  \if {vcFrom > 0} \set bars = {append(bars, \seq{\vcFrom \at \long \rest})} \fi
+  \if {not given(bars)} \musicNoVoice{\name} \fi
+  \set own {0}
+  \if {msBarUp = 1 and abs(bars[1][3] - msBarLens[1]) < 0.0001} \set own {1} \fi
+  // The bar n of it is the bar n + before of the notes.
+  \set before = {msBarUp - own}
+  \set count = {min(size(bars), size(msBarLens) - before)}
+  \if {count < size(bars)}
+    \set vcFrom = {bars[max(count, 0) + 1][1]}
+    \musicVoiceLong{\name}{size(bars) - own}{size(msBarLens) - msBarUp}
+  \fi
+  \if {name = "bass" and count < size(msBarLens) - before}
+    \set vcFrom = {last(bars)[1]}
+    \musicVoiceShort{\name}{count - own}{size(msBarLens) - msBarUp}
+  \fi
+  \if {count > 0}
+    \set voice = {size(msOthers) + 2}
+    \set first = {size(msList) + 1}
+    \set done {0}
+    \for\n{\range{1}{\count}}{
+      \set bar = {n + before}
+      \musicVoiceCheck{\name}{bar}{\the{bars[n]}}
+      \set time {0}
+      \global\set spBeam {0}
+      \for\at{\range{\the{done + 1}}{\the{bars[n][2]}}}{
+        \set t = {tokens[at]}
+        \global\set msList = {append(msList, t)}
+        \set spI = {size(msList)}
+        \global\mapset msOtherOf {\spI} {\map{voice {\voice} bar {\bar}}}
+        \global\set msTokMin {\append{\msTokMin}{0}}
+        \global\set msTokReach {\append{\msTokReach}{0}}
+        \musicSpaceNew
+        \if {t = "["} \global\set spBeam {1} \fi
+        \if {t = "]"} \global\set spBeam {0} \fi
+        \musicTokKind{\t}
+        \if {msKind = "note"}
+          \musicParse{\t}
+          \musicSpaceRead
+          \if {bars[n][4]} \global\mapset msLongRests {\spI} {\vcLong} \fi
+          \global\set voEvents = {append(voEvents, \seq{\bar \time \spI})}
+          \set time = {time + musicSounds(spI)}
+        \fi}
+      \set done = {bars[n][2]}
+      \global\set msBarMost = {put(msBarMost, bar, max(msBarMost[bar], time))}}
+    \global\set msOthers = {append(msOthers, \map{name {\name} from {\first} to {\size{\msList}}})}
+  \fi}
+
+// Whether a bar of another voice, as musicVoice has it, lasts as long as the bar of the notes that it is under, or as the time where that is wrong itself.
+// Into vcLong goes how long it has to be, and so how long a whole rest is that is alone in it.
+\newcommand{\musicVoiceCheck}[name, bar: value, one]{
+  \set shut = {msBarShut[bar]}
+  \set want = {msBarLens[bar]}
+  \if {shut in msBarBad} \set want {\msBarLen} \fi
+  \global\set vcLong {\want}
+  \set good = {one[4] or abs(one[3] - want) < 0.0001}
+  // The notes may end before their last bar is full, where no barline says that it is; the bass may then fill it.
+  \if {shut = 0 and (msBarLen = 0 or abs(one[3] - msBarLen) < 0.0001)} \set good {true} \fi
+  \if {not good}
+    \set vcFrom = {one[1]}
+    \musicVoiceBarWrong{\name}{\the{bar - msBarUp}}{\musicLengthOf{\the{one[3]}}}{\if {msBarLen = 0 or abs(want - msBarLen) > 0.0001}\musicLengthOf{want}\fi}
+  \fi}
+
+// The times of the notes of the other voices, once the bars have theirs; and the way that the stems go, in msWayOf, 1 for up and 0 for down, where voices
+// have to be told apart: those of the other voices down, and those of the notes up, in each bar in which another voice has a note or a
+// rest that is printed. In a tab alone each row has its voice, from the beginning to the end.
+\newcommand{\musicVoiceTimes}{
+  \musicBarTimes
+  \global\set voEvents = {\transform\e{\voEvents}{\seq{\the{msBarFrom[e[1]] + e[2]} \the{e[3]} 1}}}
+  \set loud {\map{}}
+  \for\e{\voEvents}{
+    \global\mapset msWayOf {\the{e[2]}} {0}
+    \if {msRestOf[e[2]] != 2} \mapset loud {\the{msOtherOf[e[2]].bar}} {1} \fi}
+  \for\b{\range{1}{\size{\msBarNotes}}}{
+    \if {b in loud or not msStaff} \for\i{\the{msBarNotes[b]}}{\global\mapset msWayOf {\i} {1}} \fi}}
+
+// On which side of the staff the curves and the marks of the note at the place i are: 1 for over it, -1 for under it. Where voices are told apart they are on the
+// side of the voice, and else away from the stem; over a tab alone.
+\newcommand{\musicSide}[i: value]{\the{\if {i in msWayOf}\the{2 * msWayOf[i] - 1}\else\if {msStaff}\the{1 - 2 * msUpOf[i]}\else 1\fi\fi}}
+
+// Whether the stem of the note at the place i is on that side too.
+\newcommand{\musicByStem}[i: value]{\the{msDurOf[i] >= 2 and msUpOf[i] = (musicSide(i) + 1) / 2}}
+
+// How far the heads at the place i are moved to the right, out of the way of another voice (musicMeet).
+\newcommand{\musicAside}[i: value]{\the{\if {i in msAsideOf}\the{msAsideOf[i]}\else 0\fi}}
+
+// Half the width of the head that the place i has in its column: the middle of this is that of the numbers there, and in a tab alone of
+// the stems, in every voice.
+\newcommand{\musicHalf}[i: value]{
+  \set hfTok {\i}
+  \if {msSeveral}
+    \set hfAll = {\filter\t{\the{coToks[msColOf[i]]}}{msRestOf[t] = 0}}
+    \if {size(hfAll) > 0} \set hfTok = {hfAll[1]} \fi
+  \fi
+  \the{musicHeadWidth(msDurOf[hfTok]) / 2}}
+
+// What begins in several voices at one moment, on a staff. Into msAsideOf goes how far the head of a lower voice is moved to the right; msMerged has the heads and the rests
+// that are one with those of the notes, and are not drawn again; msDotAt says how far from its head the dot of a note is, where another head is beside that;
+// msRestAt by how many spaces a rest is moved up; and msSignAt how far the accidental of a note is to the left of its head.
+\newcommand{\musicMeet}{
+  \if {msStaff}
+    \for\j{\range{1}{\coN}}{
+      \set toks = {coToks[j]}
+      \if {size(toks) > 0}
+        \set notes = {\filter\t{\toks}{msRestOf[t] = 0}}
+        \if {size(notes) > 1 and notes[1] <= msMany}
+          \for\t{\tail{\notes}}{\musicMeetHeads{notes[1]}{t}}
+        \fi
+        \if {size(notes) > 0} \musicMeetSigns{\notes} \fi
+        \for\t{\toks}{\if {msRestOf[t] = 1 and t in msWayOf} \musicMeetRest{t}{\toks} \fi}
+      \fi}
+  \fi}
+
+// The note u and the note l of a lower voice. One pitch is one head, if the two heads look the same and both or neither have a dot; but two whole notes have no stems that would
+// show two voices, and stand side by side. Else the heads of one step are side by side; a second has its two stems in line, its heads on either side of them as
+// they are in a chord; and where l is over u, it stands a quarter of a space past the stem of that, and past its flag.
+\newcommand{\musicMeetHeads}[u: value, l: value]{
+  \set over = {msStepOf[u] - msStepOf[l]}
+  \set wide = {musicHeadWidth(msDurOf[u])}
+  \set by {0}
+  \if {over = 0 and msHeadsOf[u][1].pitch = msHeadsOf[l][1].pitch and msDotOf[u] = msDotOf[l] and min(msDurOf[u], 4) = min(msDurOf[l], 4) and msDurOf[u] > 1}
+    \global\mapset msMerged {\l} {1}
+  \else \if {over = 0} \set by {\wide}
+  \else \if {over = 1} \set by = {\if {min(msDurOf[u], msDurOf[l]) > 1}\the{wide - 2 * msStemIn}\else\the{wide}\fi}
+  \else \if {over < 0}
+    \set by = {wide + 0.25 * g}
+    \if {msDurOf[u] >= 8 and msHeadsOf[u][1].beam = 0}
+      \set flag = {musicFlagUp[msDurOf[u]]}
+      \set by = {by + \glyphwidth{\musicfont}{\fs}{\flag}}
+    \fi
+  \fi \fi \fi \fi
+  \if {by > 0}
+    \global\mapset msAsideOf {\l} {\by}
+    \global\mapset msDotAt {\u} {\the{by + musicHeadWidth(msDurOf[l])}}
+  \fi}
+
+// The accidentals of the notes that begin together, in as few columns as they can be: the highest next to the heads, then the lowest, then the second
+// highest and so on, each in the nearest column in which no sign is nearer to it than a seventh. A sign that two have on one pitch is
+// printed once.
+\newcommand{\musicMeetSigns}[notes]{
+  \set signs {\seq{}}
+  \set led {0}
+  \for\t{\notes}{
+    \set one = {msHeadsOf[t][1]}
+    \if {one.step <= -2 or one.step >= 10} \set led {1} \fi
+    \if {one.acc != "none"}
+      \if {size(\filter\s{\signs}{s[1] = one.step and s[2] = one.acc}) > 0}
+        \mapset one {acc} {none}
+        \global\set msHeadsOf = {put(msHeadsOf, t, append(\seq{}, one))}
+      \else \set signs = {append(signs, \seq{\the{one.step} \the{one.acc} \t})} \fi
+    \fi}
+  \if {size(signs) > 0}
+    \set signs = {sort(signs, by: 0 - _[1])}
+    \set order {\seq{}}
+    \set low = {size(signs)}
+    \for\n{\range{1}{\size{\signs}}}{
+      \if {n % 2 = 1} \set order = {append(order, signs[(n + 1) / 2])}
+      \else \set order = {append(order, signs[low + 1 - n / 2])} \fi}
+    // The columns from right to left, each with its steps, and how wide its widest sign is.
+    \set columns {\seq{}}
+    \set widths {\seq{}}
+    \set places {\seq{}}
+    \for\sign{\order}{
+      \set at {0}
+      \for\n{\range{1}{\the{size(columns) + 1}}}{
+        \if {at = 0}
+          \set free {true}
+          \if {n <= size(columns)}\for\step{\the{columns[n]}}{\if {abs(step - sign[1]) < 6} \set free {false} \fi}\fi
+          \if {free} \set at {\n} \fi
+        \fi}
+      \set wide = {musicSignWidth(sign[2])}
+      \if {at > size(columns)}
+        \set columns = {append(columns, \seq{\the{sign[1]}})}
+        \set widths = {append(widths, wide)}
+      \else
+        \set columns = {put(columns, at, append(columns[at], sign[1]))}
+        \set widths = {put(widths, at, max(widths[at], wide))}
+      \fi
+      \set places = {append(places, at)}}
+    \for\n{\range{1}{\size{\order}}}{
+      \set by = {(0.25 + 0.4 * led) * g}
+      \for\m{\range{1}{\the{places[n]}}}{\if {m < places[n]} \set by = {by + widths[m] + 0.25 * g} \fi}
+      \set t = {order[n][3]}
+      \global\mapset msSignAt {\t} {\the{by + musicSignWidth(order[n][2]) + musicAside(t)}}}
+  \fi}
+
+// Two rests of one length are one, where they would be in one voice. Else the rest of the notes is two spaces up, and that of a lower voice two down, and
+// farther by whole spaces until it is a quarter of a space clear of the heads of the others. A whole rest alone stands in the middle of its bar, and is clear of all that they have there.
+\newcommand{\musicMeetRest}[i: value, toks]{
+  \set up = {msWayOf[i]}
+  \set twin = {\filter\t{\toks}{t != i and msRestOf[t] = 1 and msDurOf[t] = msDurOf[i] and msDotOf[t] = msDotOf[i]}}
+  \if {size(twin) > 0}
+    \if {i > minimum(twin)} \global\mapset msMerged {\i} {1} \fi
+  \else
+    \set others {\toks}
+    \if {i in msLongRests}
+      \set bar = {\if {up = 1}\the{indexof(msBarNotes, \seq{\i})}\else\the{msOtherOf[i].bar}\fi}
+      \set others = {concat(\filter\t{\the{keys(msOtherOf)}}{msOtherOf[t].bar = bar}, msBarNotes[bar])}
+    \fi
+    \set voice = {musicVoiceOf(i)}
+    \set code = {musicRestCode(msDurOf[i])}
+    \set middle = {\if {msDurOf[i] = 1}3\else 2\fi}
+    \set by = {4 * up - 2}
+    \for\t{\others}{
+      \if {msDurOf[t] > 0 and msRestOf[t] = 0 and musicVoiceOf(t) != voice}
+        \set head = {msStepOf[t] / 2}
+        \if {up = 1} \set by = {max(by, ceil(head + 0.75 + \glyphdepth{\musicfont}{\fs}{\code} / g - middle))}
+        \else \set by = {min(by, floor(head - 0.75 - \glyphheight{\musicfont}{\fs}{\code} / g - middle))} \fi
+      \fi}
+    \global\mapset msRestAt {\i} {\by}
+  \fi}
+
+// How far up the rest at the place i is from where it would be in one voice, in staff spaces.
+\newcommand{\musicRestUp}[i: value]{\the{\if {i in msRestAt}\the{msRestAt[i]}\else 0\fi}}
+
 // ---- The strums ----------------------------------------------------------------
 // strums: is a line over the staff in a rhythm of its own. Each strum is d, u or b for down, up and a bass note, or r where
 // there is none, with a length as a note has it. The bars, parted by |, are a pattern that begins again as often as the
@@ -1720,7 +2143,6 @@
 \newcommand{\musicStrumPlan}{
   \if {musicstrumhead not in \seq{open solid}} \musicNoHead \fi
   \musicStrumRead
-  \musicBars
   \musicStrumPlace}
 
 \newcommand{\musicStrumRead}{
@@ -1781,17 +2203,17 @@
   \keep\set stLength = {(1 + dots / 2) / long}}
 
 // The bars of the notes: for each the places of its notes in msBarNotes, its length in msBarLens, and in msBarShut the place
-// of the barline that ends it, 0 where none does; and in msBarFrom the time at which it begins, with that of the end after them. With a time a bar ends where its length says so (musicBarCheck), without
+// of the barline that ends it, 0 where none does; and in msBarFrom the time at which it begins, with that of the end after them
+// (musicBarTimes), where a bar is as long as the longest voice has it. With a time a bar ends where its length says so (musicBarCheck), without
 // one at every barline. msBarUp is 1 where the first is an upbeat: with a time as musicBarCheck has found, without one
 // where it is shorter than the second.
 \newcommand{\musicBars}{
   \global\set msBarNotes {\seq{}}
   \global\set msBarLens {\seq{}}
   \global\set msBarShut {\seq{}}
-  \global\set msBarFrom {\seq{0}}
   \set notes {\seq{}}
   \set long {0}
-  \for\i{\range{1}{\size{\msList}}}{
+  \for\i{\range{1}{\msMany}}{
     \if {msDurOf[i] > 0}
       \set notes = {append(notes, i)}
       \set long = {long + musicNoteLength(i)}
@@ -1802,6 +2224,8 @@
       \set long {0}
     \fi}
   \if {size(notes) > 0} \musicBarShut{0} \fi
+  \global\set msBarMost {\msBarLens}
+  \musicBarTimes
   \global\set msBarUp {0}
   \if {msBarLen > 0}
     \if {brUp > 0} \global\set msBarUp {1} \fi
@@ -1817,8 +2241,11 @@
   \fi\fi
   \global\set msBarNotes = {append(msBarNotes, notes)}
   \global\set msBarLens = {append(msBarLens, long)}
-  \global\set msBarFrom = {append(msBarFrom, last(msBarFrom) + long)}
   \global\set msBarShut = {append(msBarShut, i)}}
+
+\newcommand{\musicBarTimes}{
+  \global\set msBarFrom {\seq{0}}
+  \for\long{\msBarMost}{\global\set msBarFrom = {append(msBarFrom, last(msBarFrom) + long)}}}
 
 // How long the note at the place i is, as a part of a whole note.
 \newcommand{\musicNoteLength}[i: value]{\the{(1 + msDotOf[i] / 2) / msDurOf[i]}}
@@ -1875,7 +2302,7 @@
   \if {size(msStrumKind) > 0}
     \for\s{\range{1}{\the{size(msStrumKind)}}}{
       \if {msStrumBar[s] = strumBar and msStrumAt[s] < msBarLens[bar] - 0.0001}
-        \global\set skEvents = {append(skEvents, append(\seq{\the{msBarFrom[bar] + msStrumAt[s]}}, s))}
+        \global\set skEvents = {append(skEvents, \seq{\the{msBarFrom[bar] + msStrumAt[s]} \s 2})}
         \global\set skAt = {append(skAt, msStrumAt[s])}
       \fi}
   \fi}
@@ -1993,7 +2420,7 @@
 // The second pass decides for every note which way its stem goes (msUpOf, 1 for up) and where it ends (msTipOf, in staff
 // spaces from the bottom line), and for every beam, by the place of its `]`, the bars it is drawn with (msBarsOf). A note
 // by itself has its stem up when it is below the middle line and else down. In a beam the note farthest from the middle
-// line decides for all, and where two are as far, the side most of the notes lie on. A stem is 3.5 staff spaces long, an
+// line decides for all, and where two are as far, the side most of the notes lie on. Where voices are told apart, each has its way (msWayOf). A stem is 3.5 staff spaces long, an
 // octave, or longer where it has to be to reach the middle line from beyond the ledger lines.
 \newcommand{\musicStemPlan}{
   \global\set msUpOf {\msDurOf}
@@ -2001,7 +2428,10 @@
   \global\set msBeamOf {\msDurOf}
   \global\set msBarsOf {\map{}}
   \global\set bmOpen {0}
-  \for\i{\range{1}{\size{\msList}}}{\musicStemToken{i}{\the{msList[i]}}}
+  \for\i{\range{1}{\size{\msList}}}{
+    // A beam ends within its voice.
+    \if {bmOpen = 1 and i > msMany}\if {i = msMany + 1 or musicVoiceOf(i) != musicVoiceOf(i - 1)} \musicBeamOpen \fi\fi
+    \musicStemToken{i}{\the{msList[i]}}}
   \if {bmOpen = 1} \musicBeamOpen \fi
   \if {not msStaff} \musicRowPlan \fi}
 
@@ -2026,7 +2456,9 @@
 
 \newcommand{\musicStemAlone}[i: value]{
   \set saP = {msStepOf[i] / 2}
-  \if {saP < 2}
+  \set saUp = {saP < 2}
+  \if {i in msWayOf} \set saUp = {msWayOf[i] = 1} \fi
+  \if {saUp}
     \global\set msTipOf = {put(msTipOf, i, max(saP + 3.5, 2))}
   \else
     \musicDownStemLen{stDur}
@@ -2059,6 +2491,7 @@
   \set bmS {-1}
   \if {bmBelow > bmAbove} \set bmS {1} \fi
   \if {bmBelow = bmAbove and total(bmSteps) < 4 * size(bmSteps)} \set bmS {1} \fi
+  \if {head(bmHeads) in msWayOf} \set bmS = {2 * msWayOf[head(bmHeads)] - 1} \fi
   \set bmStemAt {\msStemIn}
   \if {bmS = 1} \set bmStemAt = {msHeadW - msStemIn} \fi
   //
@@ -2088,7 +2521,7 @@
   \set blAt {\musicBeamAt{n}}
   \if {msRestOf[n] = 2}\the{-1000}
   \else\if {msRestOf[n] = 1}
-    \the{1.5 + blMore - bmS * (blAt - 2)}
+    \the{1.5 + blMore - bmS * (blAt - 2 - musicRestUp(n))}
   \else
     \the{max(2.5 + blMore - bmS * (blAt - msStepOf[n] / 2), bmS * (2 - blAt))}
   \fi\fi}
@@ -2135,7 +2568,7 @@
 // ---- The rows of a tab alone ----------------------------------------------------
 // The rhythm of a tab alone is in a row outside its lines, so that no stem crosses a number: stems, flags, beams, which are
 // level, and rests. msUpOf says for every note and rest which row it is in, 1 for that over the lines and 0 for that under them. One
-// voice has the row under them.
+// voice has the row under them. Of more, the notes have that over them, and the others that under them.
 //
 // A row is measured outwards from the lines, whichever side it is on: it begins msRowOff from them, three fifths of a space past a number on
 // the outermost, and a whole stem goes msRowLong from there. That is 3.5 staff spaces, as in a staff, and more for all of them where a
@@ -2145,7 +2578,7 @@
   \global\set msRowOff = {msFretHigh / (2 * g) + 0.6}
   \global\set msRowLong {3.5}
   \for\i{\range{1}{\size{\msList}}}{
-    \global\set msUpOf {\put{\msUpOf}{\i}{0}}
+    \global\set msUpOf = {put(msUpOf, i, \if {i in msWayOf}\the{msWayOf[i]}\else 0\fi)}
     \if {msDurOf[i] > 0} \global\set msRowLong = {max(msRowLong, musicRowNeed(i))} \fi}
   \global\set msRowEnds {\map{0 {-0.6} 1 {-0.6}}}
   \for\i{\range{1}{\size{\msList}}}{
@@ -2198,8 +2631,7 @@
   \global\set msLow {0}
   // The row under a tab alone is the lowest ink of it, from end to end.
   \if {not msStaff} \global\set msLow = {musicRowAt(0, msRowEnds[0])} \fi
-  \global\set spSlur {0}
-  \global\set spSlurOpen {0}
+  \if {msSeveral and not msStaff} \global\set msHigh = {max(msHigh, musicRowAt(1, msRowEnds[1]))} \fi
   \global\set msDynOn {0}
   \global\set msDynLane {-2.6}
   \global\set msDynLanes {\seq{}}
@@ -2212,15 +2644,24 @@
   \global\set spSince {0}
   \global\set spItemTop {1.1}
   \global\set msFermOf {\msDurOf}
+  // The other voices first, for the dynamics are also under what these have under a note: msUnderOf has the lowest of that.
+  \global\set msUnderOf {\map{}}
+  \for\voice{\msOthers}{\musicInkVoice{voice.from}{voice.to}}
+  \musicInkVoice{1}{msMany}
+  \musicDynGroupClose
+  \if {spHair = 1} \musicHairOpen \fi}
+
+// The slurs and ties of one voice, whose tokens are from a to b, end within it.
+\newcommand{\musicInkVoice}[a: value, b: value]{
+  \global\set spSlur {0}
+  \global\set spSlurOpen {0}
   \global\set ikStep {none}
   \global\set ikTied {}
-  \for\i{\range{1}{\size{\msList}}}{\musicInkToken{i}{\the{msList[i]}}}
-  \musicDynGroupClose
-  \if {spHair = 1} \musicHairOpen \fi
+  \for\i{\range{\a}{\b}}{\musicInkToken{i}{\the{msList[i]}}}
   \if {ikStep != "none"} \musicTieAlone \fi}
 
 // A slur hangs below or stands over all its notes, as far as its arc goes (musicSlurPlan), and a dynamic or a hairpin means that the
-// score needs its dynamics lane. A rest's ink sits inside the staff, so it lowers nothing, but it still counts as one of a
+// score needs its dynamics lane. A rest's ink sits inside the staff, so it lowers nothing, unless another voice has moved it, but it still counts as one of a
 // mark's notes.
 \newcommand{\musicInkToken}[i: value, tok]{
   \if {msDurOf[i] > 0}
@@ -2228,11 +2669,15 @@
     \musicParse{\tok}
     \musicTake{i}
     \if {msRestOf[i] = 0} \musicInkTie{i} \if {msStaff}\musicInkNote{i}\else\musicInkFret{i}\fi
-    \else \if {msArtFerm = 1}
-      \musicInkFermata{i}{msStaffTall}
-      \global\mapset msTops {\i} {\seq{\the{msFermOf[i] + \glyphheight{\musicfont}{\fs}{\cpFermataAbove} / g} 0 0}}
-    \fi \fi
-    \musicDynNote
+    \else \musicInkRest{i}
+    \fi
+    \if {i > msMany}
+      \set under = {coTok[msColOf[i]]}
+      \global\mapset msUnderOf {\under} {\the{\if {under in msUnderOf}\the{min(msUnderOf[under], spLow)}\else\the{spLow}\fi}}
+    \else
+      \if {i in msUnderOf} \global\set spLow = {min(spLow, msUnderOf[i])} \fi
+      \musicDynNote
+    \fi
   \else
     \if {tok = "("} \musicSlurPlan{\i} \musicSlurCheck \global\set spSlur {\slpSide} \global\set spSlurOpen {1} \fi
     \if {tok = ")"}
@@ -2252,6 +2697,35 @@
     \if {head(tok) = "!"} \musicDynCheck{\tok} \musicDynItem \global\set spSpan {2} \musicDynTopLetters{\tail{\cat{\tok}{}}} \fi
   \fi}
 
+// A rest that is moved up or down for another voice, and one over a tab alone, have ink outside the lines; and a fermata is over or under it.
+\newcommand{\musicInkRest}[i: value]{
+  \if {msRestOf[i] = 1 and i not in msMerged}
+    \set code = {musicRestSign(i)}
+    \set at = {musicRestY(i)}
+    \set high = {at + \glyphheight{\musicfont}{\fs}{\code} / g}
+    \set low = {at - \glyphdepth{\musicfont}{\fs}{\code} / g}
+    \if {i in msRestAt or msArtFerm = 1 or not msStaff and msUpOf[i] = 1}
+      \if {msArtFerm = 1}
+        \if {musicUnder(i)}
+          \musicInkFermata{i}{\the{low}}
+          \set low = {musicFermataEnd(i)}
+        \else
+          \musicInkFermata{i}{\the{max(high, msStaffTall)}}
+          \set high = {musicFermataEnd(i)}
+        \fi
+      \fi
+      \global\set spLow = {min(spLow, low)}
+      \global\set msLow = {min(msLow, low)}
+      \global\set msHigh = {max(msHigh, high)}
+      \if {high > msStaffTall} \global\mapset msTops {\i} {\seq{\high 0 0}} \fi
+    \fi
+  \fi}
+
+// The height of the origin of the rest at the place i: a whole rest hangs under the second line from the top, and all the others are drawn by the font about the
+// middle line. In a tab alone it is in the row of the stems.
+\newcommand{\musicRestY}[i: value]{
+  \the{\if {not msStaff}\the{musicRowAt(msUpOf[i], musicRowRest(i))}\else\the{(\if {msDurOf[i] = 1}3\else 2\fi) + musicRestUp(i)}\fi}}
+
 // The tie of the note before, which has to be of the pitch of this one, the note at the place i.
 \newcommand{\musicInkTie}[i: value]{
   \set itPitch = {msHeadsOf[i][1].pitch}
@@ -2267,20 +2741,22 @@
   \if {size(dcLetters) < 2} \musicNoDynamic{\tok} \fi
   \for\c{\tail{\dcLetters}}{\if {c not in musicDynGlyphs} \musicNoDynamic{\tok} \fi}}
 
-// The slur that opens at the place i. slpSide is 1 where it is over its notes, since one has a stem that goes down, else
+// The slur that opens at the place i. slpSide is 1 where it is over its notes, since one has a stem that goes down, or its voice is told apart as the upper one, else
 // -1, and 0 where there is no slur to draw: it has not two notes (slpN), or no end (slpOpen). In a tab alone it is over the numbers. Its arc (musicSlurFit) is kept
 // in slpArc, and slpEdge is how far its ink goes, in staff spaces from the bottom line. That is the edge of the one arc
 // from its first note to its last; but where a line ends among them the slur is cut there, and
 // then it is as far as any part of it could go.
-\newcommand{\musicSlurPlan}[i]{
+\newcommand{\musicSlurPlan}[i: value]{
   \global\set slpSide = {\if {msStaff}-1\else 1\fi}
   \global\set slpOpen {1}
   \global\set slpN {0}
   \global\set slpBar {0}
-  \for\j{\range{\i}{\size{\msList}}}{
+  \set last {\msMany}
+  \if {i > msMany} \set last = {msOthers[musicVoiceOf(i) - 1].to} \fi
+  \for\j{\range{\i}{\last}}{
     \if {msList[j] = ")"} \global\set slpOpen {0} \fi
     \if {slpOpen = 1}
-      \if {j in msSysEnd} \global\set slpBar {1} \fi
+      \if {j in msLineEnds} \global\set slpBar {1} \fi
       \if {msDurOf[j] > 0 and msRestOf[j] = 0} \musicSlurPlanNote{\j} \fi
     \fi
   }
@@ -2296,11 +2772,14 @@
 
 // Where a slur ends over the note at the place j, from the left edge of its head: over the middle of it. But an end over a note
 // whose stem goes up stands by the head and not over the stem, before the stem where the slur ends, and after it where it
-// begins (`first` is 1), if there is neither a beam nor a flag in the way.
+// begins (`first` is 1), if there is neither a beam nor a flag in the way. Under a note whose stem goes down it is the other way round, as the stem is
+// at the left edge of the head.
 \newcommand{\musicSlurSide}[j: value, first: value]{
-  \the{\if {not msStaff}\the{musicHeadWidth(msDurOf[j]) / 2}\else\if {musicSlurByStem(j, first) = 0}\the{msHeadW / 2}\else\if {first = 1}\the{msHeadW + 0.35 * g}\else\the{0.65 * msHeadW}\fi\fi\fi}}
+  \the{\if {not msStaff}\the{musicHalf(j)}\else\if {musicSlurByStem(j, first) = 0}\the{msHeadW / 2}
+    \else\if {slpSide = 1}\the{\if {first = 1}\the{msHeadW + 0.35 * g}\else\the{0.65 * msHeadW}\fi}
+    \else\the{\if {first = 1}\the{0.35 * msHeadW}\else\the{-0.35 * g}\fi}\fi\fi\fi}}
 \newcommand{\musicSlurByStem}[j: value, first: value]{
-  \the{\if {slpSide = 1 and msUpOf[j] = 1 and msBeamOf[j] = 0 and msDurOf[j] >= 2 and (first = 0 or msDurOf[j] < 8)}1\else 0\fi}}
+  \the{\if {2 * msUpOf[j] - 1 = slpSide and msBeamOf[j] = 0 and msDurOf[j] >= 2 and (first = 0 or msDurOf[j] < 8)}1\else 0\fi}}
 
 // A slur and a tie are thin at their ends and thick in the middle: the area between two curves, whose control points are
 // msSwell past those of the arc and as much before them, with a line msArcPen thick around it, all in staff spaces. So
@@ -2313,7 +2792,8 @@
   \if {slpN = 0} \global\set slpA {\j} \fi
   \global\set slpN = {slpN + 1}
   \global\set slpB {\j}
-  \if {msDurOf[j] >= 2 and msUpOf[j] = 0} \global\set slpSide {1} \fi}
+  \if {slpA in msWayOf or j in msWayOf} \global\set slpSide = {\if {j > msMany}-1\else 1\fi}
+  \else \if {msDurOf[j] >= 2 and msUpOf[j] = 0} \global\set slpSide {1} \fi \fi}
 
 // The arc of a slur, or of its part in a line, over the notes from the place a to the place b. It goes from sfFrom to sfTo
 // in x, where the token j is at sfAt + msTokX[j] * sfBy. Heights here are measured to the side that the slur is on, so that
@@ -2368,10 +2848,10 @@
   \set soX = {sfAt + msTokX[j] * sfBy}
   \set soP = {slpSide * msStepOf[j] / 2}
   \set soTop = {soP + 1.1}
-  \musicArtPlan{msStepOf[j]}{msUpOf[j]}
-  \if {given(apPlaces) and msUpOf[j] = (1 - slpSide) / 2} \set soTop = {slpSide * last(apPlaces) + 0.85} \fi
+  \musicArtPlan{j}
+  \if {given(apPlaces) and musicSide(j) = slpSide} \set soTop = {slpSide * last(apPlaces) + 0.85} \fi
   \set soTip {\soTop}
-  \if {slpSide = 1 and msUpOf[j] = 1 and msDurOf[j] >= 2} \set soTip = {max(soTop, msTipOf[j] + 0.4)} \fi
+  \if {2 * msUpOf[j] - 1 = slpSide and msDurOf[j] >= 2} \set soTip = {max(soTop, slpSide * msTipOf[j] + 0.4)} \fi
   \set soEnd {\soTop}
   \if {soTop = soP + 1.1} \set soEnd = {soP + (\if {msStepOf[j] % 2 = 0}1.2\else 1.05\fi)} \fi
   \if {slfFirst = 1}
@@ -2383,17 +2863,20 @@
   \global\set slfMost = {max(slfMost, soTop)}
   \if {j = b} \global\set slfMost = {max(slfMost, slfYb)} \fi
   \musicSlurPoint{\the{soX + msHeadW / 2}}{\soTop}
-  \if {soTip > soTop} \musicSlurPoint{\the{soX + msHeadW}}{\the{soTip + msBeamOf[j] * 0.25}} \fi
+  \if {soTip > soTop} \musicSlurPoint{\the{soX + msUpOf[j] * msHeadW}}{\the{soTip + msBeamOf[j] * 0.25}} \fi
   \if {msAcc != "none"}
     \musicAccLeft{\the{msStepOf[j]}}
+    \if {j in msSignAt} \global\set msAccLeftV = {msSignAt[j]} \fi
     \musicSlurPoint{\the{soX - msAccLeftV / 2}}{\the{soP + 1.95 + 0.15 * slpSide}}
   \fi}
 
-// The same in a tab alone, where the slur is 0.4 over every number between its ends from side to side, and its ends are as far over the middle of theirs.
+// The same in a tab alone, where the slur is 0.4 over every number between its ends from side to side, and its ends are as far over the middle of theirs; or over the
+// ends of the stems, where these are on that side.
 \newcommand{\musicSlurOverFret}[j, a, b]{
   \set one = {msHeadsOf[j][1]}
-  \set soX = {sfAt + msTokX[j] * sfBy + musicHeadWidth(msDurOf[j]) / 2}
-  \set soTop = {msStepOf[j] / 2 + msFretHigh / (2 * g) + 0.4}
+  \set soX = {sfAt + msTokX[j] * sfBy + musicHalf(j)}
+  \set soTop = {slpSide * msStepOf[j] / 2 + msFretHigh / (2 * g) + 0.4}
+  \if {musicByStem(j)} \set soTop = {slpSide * msTipOf[j] + musicTipEdge(j) + 0.4} \fi
   \if {slfFirst = 1}
     \global\set slfFirst {0}
     \global\set slfYa {\soTop}
@@ -2403,6 +2886,10 @@
   \global\set slfMost = {max(slfMost, soTop)}
   \musicSlurPoint{\soX}{\soTop}
   \if {j != a and j != b} \for\side{\seq{-1 1}}{\musicSlurPoint{\the{soX + side * one.wide / 2}}{\soTop}} \fi}
+
+// How far the ink at the end of the stem of the note at the place i goes past that: half the thickness of a beam, or the flags of a short note.
+\newcommand{\musicTipEdge}[i: value]{
+  \the{\if {msBeamOf[i] = 1}0.25\else\if {msDurOf[i] >= 32}\the{musicFlagPast(msDurOf[i], msUpOf[i]) / g}\else 0\fi\fi}}
 
 // A point that the arc has to be over, if it is between its ends: its height, and where it is along the curve. At t the curve is
 // at 0.75t + 0.75t^2 - 0.5t^3 of its width (musicSlurAcross), which is solved for t by Newton's method.
@@ -2453,9 +2940,9 @@
 \newcommand{\musicInkNote}[i: value]{
   \set inP = {msStepOf[i] / 2}
   \set inUp = {msUpOf[i]}
+  \set inSide = {musicSide(i)}
   \set inTip = {msTipOf[i]}
-  \set inEdge = {msBeamOf[i] * 0.25}
-  \if {msDur >= 32 and inEdge = 0} \set inEdge = {musicFlagPast(msDur, inUp) / g} \fi
+  \set inEdge = {musicTipEdge(i)}
   \set inLow = {inP - 0.5}
   \set inHigh = {inP + 0.5}
   \if {msAcc != "none"}\set inLow = {inP - 1.4} \set inHigh = {inP + 1.7} \fi
@@ -2463,45 +2950,61 @@
     \if {inUp = 1} \set inHigh = {max(inHigh, inTip + inEdge)}
     \else \set inLow = {min(inLow, inTip - inEdge)} \fi
   \fi
-  \musicArtPlan{msStepOf[i]}{inUp}
+  \musicArtPlan{i}
   \if {given(apPlaces)}
-    \if {inUp = 1} \set inLow = {min(inLow, last(apPlaces) - 0.45)}
+    \if {inSide < 0} \set inLow = {min(inLow, last(apPlaces) - 0.45)}
     \else \set inHigh = {max(inHigh, last(apPlaces) + 0.45)} \fi
   \fi
   \if {msTie = 1}
-    \if {inUp = 1} \set inLow = {min(inLow, inP - 1.7)} \else \set inHigh = {max(inHigh, inP + 1.7)} \fi
+    \if {inSide < 0} \set inLow = {min(inLow, inP - 1.7)} \else \set inHigh = {max(inHigh, inP + 1.7)} \fi
   \fi
-  \if {msArtFerm = 1} \musicInkFermata{i}{\if {spSlur = 1}\the{max(inHigh, musicSlurOverMark(i))}\else\the{inHigh}\fi} \fi
+  // The fermata of a lower voice is under it.
+  \set inUnder = {musicUnder(i)}
+  \if {msArtFerm = 1}
+    \set inMost = {\if {inUnder}\the{0 - inLow}\else\the{inHigh}\fi}
+    \if {spSlur = (\if {inUnder}-1\else 1\fi)} \set inMost = {max(inMost, musicSlurOverMark(i))} \fi
+    \musicInkFermata{i}{\the{\if {inUnder}\the{0 - inMost}\else\the{inMost}\fi}}
+  \fi
   \if {spSlur = -1} \set inLow = {min(inLow, slpEdge)} \fi
   \if {spSlur = 1} \set inHigh = {max(inHigh, slpEdge)} \fi
+  \if {msArtFerm = 1 and inUnder} \set inLow = {musicFermataEnd(i)} \fi
   \global\set spLow {\inLow}
   \global\set msLow = {min(msLow, inLow)}
   \global\set msHigh = {max(msHigh, inHigh)}
-  \if {msArtFerm = 1} \set inHigh = {msFermOf[i] + \glyphheight{\musicfont}{\fs}{\cpFermataAbove} / g} \fi
+  \if {msArtFerm = 1 and not inUnder} \set inHigh = {musicFermataEnd(i)} \fi
   // Beside a stem that goes up alone there is room, over the rest there is not.
   \set inStem {0}
   \if {msDur >= 2 and inUp = 1 and msBeamOf[i] = 0 and inHigh = inTip + inEdge} \set inStem {1} \fi
   \global\mapset msTops {\i} {\seq{\inHigh \inStem \the{\if {msAcc = "none"}0\else 1.3\fi}}}}
 
 // The same for a number in a tab alone, whose stem is not at it. Over it are the slur, then the articulations, one over the
-// other and the first over all lines, since between them it could be taken for a part of a number; then the fermata. The places of the
-// articulations are kept in msMarksOf.
+// other and the first over all lines, since between them it could be taken for a part of a number; then the fermata. Where the stems are on
+// that side, all these are past them; and for a lower voice they are under the tab. The places of the
+// articulations are kept in msMarksOf. inOut is how far the ink goes out on that side, up or down from the lowest line.
 \newcommand{\musicInkFret}[i: value]{
-  \set inHigh = {msStepOf[i] / 2 + msFretHigh / (2 * g)}
+  \set inSide = {musicSide(i)}
+  \set inOut = {inSide * msStepOf[i] / 2 + msFretHigh / (2 * g)}
+  \if {musicByStem(i)} \set inOut = {max(inOut, inSide * msTipOf[i] + musicTipEdge(i))} \fi
   \set marks = {msArtStacc + msArtTen + msArtAccent + msArtMarc}
-  \if {spSlur = 1 and marks + msArtFerm > 0} \set inHigh = {max(inHigh, musicSlurOverMark(i))} \fi
-  \set at = {max(msStaffTall + 0.9, inHigh + 0.55)}
+  \if {spSlur = inSide and marks + msArtFerm > 0} \set inOut = {max(inOut, musicSlurOverMark(i))} \fi
+  \set at = {max((\if {inSide = 1}\the{msStaffTall}\else 0\fi) + 0.9, inOut + 0.55)}
   \set places {\seq{}}
   \for\n{\range{1}{\marks}}{
-    \set places = {append(places, at)}
-    \set inHigh = {at + 0.45}
+    \set places = {append(places, inSide * at)}
+    \set inOut = {at + 0.45}
     \set at = {at + 0.9}}
   \global\mapset msMarksOf {\i} {\places}
   \if {msArtFerm = 1}
-    \musicInkFermata{i}{\the{inHigh}}
-    \set inHigh = {msFermOf[i] + \glyphheight{\musicfont}{\fs}{\cpFermataAbove} / g}
+    \musicInkFermata{i}{\the{inSide * inOut}}
+    \set inOut = {inSide * musicFermataEnd(i)}
   \fi
-  \if {spSlur = 1} \set inHigh = {max(inHigh, slpEdge)} \fi
+  \if {spSlur = inSide} \set inOut = {max(inOut, inSide * slpEdge)} \fi
+  \set inHigh {\inOut}
+  \if {inSide < 0}
+    \global\set spLow = {min(spLow, 0 - inOut)}
+    \global\set msLow = {min(msLow, 0 - inOut)}
+    \set inHigh = {msStepOf[i] / 2 + msFretHigh / (2 * g)}
+  \fi
   \global\set msHigh = {max(msHigh, inHigh)}
   \global\mapset msTops {\i} {\seq{\inHigh 0 0}}}
 
@@ -2514,6 +3017,12 @@
   \global\set msUnderStrums {0}
   \global\set msUnderNames {0}
   \set nameOver = {\if {msBoxes}\the{max(0.6, musicchordrise / g)}\else 0.6\fi}
+  // Over a tab alone that has a row of stems there, they are clear of all of it, as that is one line from end to end.
+  \if {msSeveral and not msStaff}
+    \set row = {msRowOff + msRowEnds[1]}
+    \global\set msUnderStrums = {row + 0.6}
+    \global\set msUnderNames = {row + nameOver}
+  \fi
   \for\k{\range{1}{\skN}}{
     \set i = {skTok[k]}
     \if {i in msTops}
@@ -2524,16 +3033,23 @@
         \if {top[2] = 1} \set clear {0.5} \fi
         \global\set msUnderStrums = {max(msUnderStrums, top[1] - msStaffTall + clear)}
       \fi
-    \fi}
+    \fi
+    \if {msSeveral}\for\t{\the{coToks[skCol[k]]}}{
+      \if {t > msMany and t in msTops} \global\set msUnderStrums = {max(msUnderStrums, msTops[t][1] - msStaffTall + 0.6)} \fi}\fi}
   \for\name{\msNames}{
     \set to = {msTokX[name[1]] + name[2]}
     \set i = {name[1]}
-    \while {i <= size(msList) and msTokX[min(i, size(msList))] - 1.3 * g < to}{
+    \while {i <= msMany and msTokX[min(i, msMany)] - 1.3 * g < to}{
       \if {i in msTops}
         \set top = {msTops[i]}
         \if {msTokX[i] - top[3] * g < to} \global\set msUnderNames = {max(msUnderNames, top[1] - (msStaffTall - nameOver))} \fi
       \fi
-      \set i = {i + 1}}}}
+      \set i = {i + 1}}
+    \for\voice{\msOthers}{
+      \for\t{\range{\the{voice.from}}{\the{voice.to}}}{
+        \if {t in msTops}\if {msTokX[t] >= msTokX[name[1]] and msTokX[t] - msTops[t][3] * g < to}
+          \global\set msUnderNames = {max(msUnderNames, msTops[t][1] - (msStaffTall - nameOver))}
+        \fi\fi}}}}
 
 // The highest and the lowest ink of what begins a line, msHeadHigh and msHeadLow: the clef and the signs of the key and of
 // the time, each as the music font draws it. The signs of the key are the first msKeyN places of msKeySteps.
@@ -2563,18 +3079,28 @@
     \global\set msHeadHigh = {max(msHeadHigh, at + hrHalf)}
     \global\set msHeadLow = {min(msHeadLow, at - hrHalf)}}}
 
-// The fermata of the note or rest at the place i, over everything that belongs to it, of which `top` is the highest: it
-// stands a staff space over the staff, or half a space over that, and its foot is kept in msFermOf.
-\newcommand{\musicInkFermata}[i: value, top: value]{
-  \set ifFoot = {max(msStaffTall + 1, top + 0.5)}
-  \global\set msFermOf = {put(msFermOf, i, ifFoot)}
-  \set ifHigh {\glyphheight{\musicfont}{\fs}{\cpFermataAbove}}
-  \global\set msHigh = {max(msHigh, ifFoot + ifHigh / g)}}
+// The fermata of the note or rest at the place i, over everything that belongs to it, of which `edge` is the highest: it
+// stands a staff space over the staff, or half a space over that, and its foot is kept in msFermOf. That of a lower voice is under everything, and `edge` is the lowest.
+\newcommand{\musicInkFermata}[i: value, edge: value]{
+  \if {musicUnder(i)}
+    \global\set msFermOf = {put(msFermOf, i, min(-1, edge - 0.5))}
+    \global\set msLow = {min(msLow, musicFermataEnd(i))}
+  \else
+    \global\set msFermOf = {put(msFermOf, i, max(msStaffTall + 1, edge + 0.5))}
+    \global\set msHigh = {max(msHigh, musicFermataEnd(i))}
+  \fi}
+
+// Whether the marks of the note or the rest at the place i are those of a lower voice, under the staff.
+\newcommand{\musicUnder}[i: value]{\the{i in msWayOf and musicSide(i) < 0}}
+
+// How far the fermata at the place i goes, away from its foot.
+\newcommand{\musicFermataEnd}[i: value]{
+  \the{\if {musicUnder(i)}\the{msFermOf[i] - \glyphdepth{\musicfont}{\fs}{\cpFermataBelow} / g}\else\the{msFermOf[i] + \glyphheight{\musicfont}{\fs}{\cpFermataAbove} / g}\fi}}
 
 // How high the slur over the notes goes within the width of a fermata over the note at the place i. One that may be cut at
-// the end of a line has no one arc, and counts with the most that any part of it could reach.
+// the end of a line has no one arc, and counts with the most that any part of it could reach. For a slur under them it is how low that goes, down from the lowest line.
 \newcommand{\musicSlurOverMark}[i: value]{
-  \if {slpBar = 1}\the{slpEdge}\else
+  \if {slpBar = 1}\the{slpSide * slpEdge}\else
     \set omWide {\glyphwidth{\musicfont}{\fs}{\cpFermataAbove}}
     \set omSpan = {slpTo - slpFrom}
     \set omReach = {omWide / 2 / omSpan + 1 / 32}
@@ -2589,14 +3115,16 @@
   \fi}
 
 // Where the articulations of a note go, as heights in staff spaces, in the order in which they are drawn and stand outwards
-// from the head: staccato, tenuto, accent, marcato. They are on the side away from the stem. The first is 1.1 from the
+// from the head: staccato, tenuto, accent, marcato. They are on the side away from the stem, or on that of the voice (musicSide); and where the stem is there too, as
+// far from its end as they would be from the edge of the head, which is half a space from the middle of this. The first is 1.1 from the
 // middle of the head, and each next 0.9 further. In the staff a dot or a stroke stands in the middle of a space, as it
 // could not be told from a line on one: that of the next space, or for a head on a line the one after. An accent and a
 // marcato are too large for a space, and stand outside of the staff.
-\newcommand{\musicArtPlan}[step: value, up: value]{
-  \set aiSide = {1 - 2 * up}
-  \set aiEdge = {4 - 4 * up}
-  \set aiAt = {aiSide * step / 2}
+\newcommand{\musicArtPlan}[i: value]{
+  \set aiSide = {musicSide(i)}
+  \set aiEdge = {2 + 2 * aiSide}
+  \set aiAt = {aiSide * msStepOf[i] / 2}
+  \if {musicByStem(i)} \set aiAt = {max(aiAt, aiSide * msTipOf[i] + musicTipEdge(i) - 0.5)} \fi
   \set aiFirst {1}
   \global\set apPlaces {\seq{}}
   \for\aiSmall{\range{1}{\the{msArtStacc + msArtTen}}}{
@@ -2748,42 +3276,70 @@
   \set kaAt {\indexof{\musicKeyOrder}{\letter}}
   \the{\if {kaAt <= msKeyCount}1\else\if {8 - kaAt <= 0 - msKeyCount}-1\else 0\fi\fi}}
 
-// The pitch of the note that was read, which is at the place spI, and its head, into msHeadsOf. A place has a list of its heads,
-// from the lowest to the highest, each with
+// The pitches of all the notes, into msHeadsOf, in the order of time, for an accidental holds in every voice as far as the end of its bar. A place has a list of its heads,
+// from the lowest to the highest, each with what was written, letter, oct, tie and beam, and
 //   - step, from the lowest line of the staff; acc, the sign that is drawn beside it: sharp, flat, nat or none;
 //   - pitch, in semitones over middle C; tied, 1 where the note before is tied to it, and it goes on;
 //   - string and fret, `none` until musicFrets has found them, and wide, how wide its number in the tab is;
 //   - after, how far a dot goes past the number: that of a whole note in a tab alone, which has no stem for it.
+\newcommand{\musicPitches}{
+  \global\set ptSigns {\map{}}
+  \set voices {\map{}}
+  \set end {1}
+  \for\j{\range{1}{\coN}}{
+    \set i = {coTok[j]}
+    \if {coNote[j] = 0} \if {msBarLen = 0} \global\set ptSigns {\map{}} \fi
+    \else
+      // The bars with a time end at the places in msBarEnds.
+      \while {end <= size(msBarEnds) and msBarEnds[min(end, max(size(msBarEnds), 1))] < i}{
+        \global\set ptSigns {\map{}}
+        \set end = {end + 1}}
+      \for\t{\the{coToks[j]}}{
+        \if {msRestOf[t] = 0}
+          \set voice {\musicVoiceOf{t}}
+          \set was {none}
+          \if {voice in voices} \set was = {voices[voice]} \fi
+          \set one {\musicPitch{t}{\was}}
+          \global\set msHeadsOf = {put(msHeadsOf, t, append(\seq{}, one))}
+          \global\set msStepOf = {put(msStepOf, t, one.step)}
+          \mapset voices {\voice} {\one}
+        \fi}
+    \fi}}
+
+// The head of the note at the place i, where the note before it in its voice is `was`.
 //
 // ptIndex is the step from middle C, and ptAlter how the pitch is changed from that of its letter. That goes by the accidental of
 // the note; or is that of the note which is tied to it; or goes by an accidental before it in the bar on the same step
 // (ptSigns); or by the key. For a string and a fret it is the other way round: the pitch is known, and the note has the name
 // that the key has for it, or a natural, or a sharp, in a key with flats a flat; and a sign where one is needed.
-\newcommand{\musicPitch}{
+\newcommand{\musicPitch}[i: value, was: value]{
+  \set one = {msHeadsOf[i][1]}
+  \global\set msAcc {\one.acc}
+  \set from {false}
+  \if {was != "none"} \set from = {was.tie = 1} \fi
   \set tied {0}
-  \if {msFret != "none"}
-    \set pitch = {msOpen[size(msOpen) + 1 - msString] + msFret}
-    \if {ptTie = 1 and ptPitch = pitch} \set tied {1} \fi
+  \if {one.fret != "none"}
+    \set pitch = {msOpen[size(msOpen) + 1 - one.string] + one.fret}
+    \if {from}\if {was.pitch = pitch} \set tied {1} \global\set ptIndex {\was.index} \global\set ptAlter {\was.alter} \fi\fi
     \if {tied = 0} \musicSpell{pitch} \fi
   \else
-    \global\set ptLetter {\msLetter}
-    \set index = {msOct * 7 + musicLetters[msLetter]}
+    \global\set ptLetter {\one.letter}
+    \set index = {one.oct * 7 + musicLetters[one.letter]}
+    \set alter {none}
     \if {msAcc != "none"} \set alter = {\if {msAcc = "sharp"}1\else\if {msAcc = "flat"}-1\else 0\fi\fi}
-    \else \if {ptTie = 1 and ptIndex = index} \set alter {\ptAlter}
-    \else \set alter = {musicAlterHere(index, ptLetter)}
-    \fi \fi
-    \set pitch = {12 * msOct + musicSemitones[msLetter] + alter}
-    \if {ptTie = 1 and ptPitch = pitch and ptIndex = index} \set tied {1} \fi
+    \else \if {from}\if {was.index = index} \set alter = {was.alter} \fi\fi
+      \if {alter = "none"} \set alter = {musicAlterHere(index, ptLetter)} \fi
+    \fi
+    \set pitch = {12 * one.oct + musicSemitones[one.letter] + alter}
+    \if {from}\if {was.pitch = pitch and was.index = index} \set tied {1} \fi\fi
     \global\set ptIndex {\index}
     \global\set ptAlter {\alter}
   \fi
   \if {msAcc != "none"} \global\mapset ptSigns {\ptIndex} {\ptAlter} \fi
   // In a tab alone no sign is drawn: the fret says it.
   \if {not msStaff} \global\set msAcc {none} \fi
-  \global\set ptPitch {\pitch}
-  \global\set ptTie {\msTie}
-  \set one {\map{step {\the{ptIndex - msBase}} acc {\msAcc} pitch {\pitch} tied {\tied} string {\msString} fret {\msFret} wide 0 after 0}}
-  \global\set msHeadsOf = {put(msHeadsOf, spI, append(\seq{}, one))}}
+  \the{\map{letter {\one.letter} oct {\one.oct} tie {\one.tie} beam {\one.beam} index {\ptIndex} alter {\ptAlter}
+    step {\the{ptIndex - msBase}} acc {\msAcc} pitch {\pitch} tied {\tied} string {\one.string} fret {\one.fret} wide 0 after 0 shown 1}}}
 
 // How a note on the step `index` with this letter is changed where it has no accidental: by one before it in the bar, or by the key.
 \newcommand{\musicAlterHere}[index: value, letter]{
@@ -2818,7 +3374,9 @@
 //
 // The string is the one that is written; or for a note that goes on, that which it has; or the one that has the note in the
 // shape of the chord named last, the thinner where two have it; or that with the lowest fret, which is the highest open string that is
-// not over the note. A shape with another number of strings than the tuning is not looked at.
+// not over the note. A shape with another number of strings than the tuning is not looked at. What begins together, in all voices, gets its strings together: those that are
+// written first, and then the highest note first, each on a string that no other has. One on which a note still sounds is taken only if there is no other.
+// Notes of one pitch are one number on one string, which is that of the first of them; the others have shown 0.
 //
 // In a tab alone the place of a note is that of its string: msStepOf then has the height of this, in half staff spaces.
 \newcommand{\musicFrets}{
@@ -2826,77 +3384,139 @@
   \global\set msFretHigh = {ht("msFretBox") / 1pt}
   \set shape {\seq{}}
   \set strings = {size(msOpen)}
-  \set held {none}
+  // The string that each voice had last; for each string when the note on it ends, and the last number on it: its place, how far it goes, and its column.
+  \global\set ftHad {\map{}}
+  \global\set ftBusy {\map{}}
+  \global\set ftLast {\map{}}
   \set bar {0}
-  \set before {\map{}}
-  \for\i{\range{1}{\size{\msList}}}{
-    \set spI {\i}
-    \set tok = {cat("", msList[i])}
-    \if {head(tok) = '"'}
-      \musicChordName{\tok}
-      \set shape {\seq{}}
-      \if {msChordStr in musicShapes}
-        \set shape = {words(cat("", musicShapes[msChordStr].frets))}
-        \if {size(shape) != strings} \set shape {\seq{}} \fi
-      \fi
-    \fi
-    \if {msTokReach[i] > 0}
+  \set seen {0}
+  \for\j{\range{1}{\coN}}{
+    \set spI = {coTok[j]}
+    \if {coNote[j] = 0}
+      \if {spI > size(msList)} \set spI {0} \fi
       \musicFretsEnd
-      \set bar {\i}
+      \set bar {\j}
+      \set reach = {\if {spI > 0}\the{msTokReach[spI]}\else 0\fi}
     \fi
-    \if {size(msHeadsOf[i]) > 0}
+    \set now = {coAt[j]}
+    \set toks = {coToks[j]}
+    // The chord that is named before a note, or before a rest.
+    \if {size(toks) > 0}\if {toks[1] <= msMany}
+      \while {seen < toks[1]}{
+        \set seen = {seen + 1}
+        \if {msDurOf[seen] = 0 and msTokReach[seen] = 0}\if {head(cat("", msList[seen])) = '"'}
+          \musicChordName{\the{msList[seen]}}
+          \set shape {\seq{}}
+          \if {msChordStr in musicShapes}
+            \set shape = {words(cat("", musicShapes[msChordStr].frets))}
+            \if {size(shape) != strings} \set shape {\seq{}} \fi
+          \fi
+        \fi\fi}
+    \fi\fi
+    \set toks = {\filter\t{\toks}{msRestOf[t] = 0}}
+    // What has each string now: the place of the note.
+    \set taken {\map{}}
+    \set rest {\seq{}}
+    \for\i{\toks}{
       \set one = {msHeadsOf[i][1]}
       \set string = {one.string}
-      \if {string = "none" and one.tied = 1} \set string {\held} \fi
-      \if {string = "none"} \set string = {musicStringOf(one.pitch)} \fi
-      \if {string = "none"} \musicUnderAll{\tok} \fi
-      \set fret = {one.pitch - msOpen[strings + 1 - string]}
-      \if {fret < 0} \musicUnderString{\tok}{\the{string}}{\the{msOpenNames[strings + 1 - string]}} \fi
-      \if {fret > 24} \musicOffNeck{\tok}{\the{fret}} \fi
-      \set held {\string}
-      \mapset one {string} {\string}
-      \mapset one {fret} {\fret}
-      \setbox msFretBox \hbox{\musicWords{\musictabstyle}{\musicFretText{\one}}}
-      \set wide = {wd("msFretBox") / 1pt}
-      \mapset one {wide} {\wide}
-      \set after {0}
-      \if {not msStaff}
-        \global\set msStepOf = {put(msStepOf, i, 2 * (strings - string) * musictabgap / g)}
-        \if {msDurOf[i] = 1 and msDotOf[i] = 1} \set after = {0.35 * g + \glyphwidth{\musicfont}{\fs}{\cpAugDot}} \fi
+      \if {string = "none" and one.tied = 1} \set string = {ftHad[musicVoiceOf(i)]} \fi
+      \if {string = "none"} \set rest = {append(rest, i)}
+      \else
+        \if {string in taken}\if {msHeadsOf[taken[string]][1].pitch != one.pitch}
+          \musicOneString{\the{msList[taken[string]]}}{\the{msList[i]}}{\the{string}}
+        \fi\fi
+        \if {string not in taken} \mapset taken {\string} {\i} \fi
+        \musicFretsTake{i}{string}
+      \fi}
+    \if {size(rest) > 1} \set rest = {sort(rest, by: i -> 0 - msHeadsOf[i][1].pitch)} \fi
+    \for\i{\rest}{
+      \set pitch = {msHeadsOf[i][1].pitch}
+      \set string {none}
+      \if {size(toks) > 1}\for\other{\keys{\taken}}{\if {msHeadsOf[taken[other]][1].pitch = pitch} \set string {\other} \fi}\fi
+      \if {string = "none"} \set string = {musicStringOf(pitch)} \fi
+      \if {string = "none"}
+        \if {pitch < minimum(msOpen)} \musicUnderAll{\the{msList[i]}} \fi
+        \musicStringsOut{\the{msList[i]}}
       \fi
-      \mapset one {after} {\after}
-      \global\set msHeadsOf = {put(msHeadsOf, i, append(\seq{}, one))}
-      // The number is in the middle under the head, and goes this far to either side of its left edge.
-      \set half = {musicHeadWidth(msDurOf[i]) / 2}
-      \if {string in before}
-        \set from = {before[string]}
-        \musicNeed{from[1]}{from[2] + 0.6 * g + wide / 2 - half}{0}
-      \fi
-      \if {bar > 0} \musicNeed{bar}{msTokReach[bar] + 0.25 * g + wide / 2 - half}{0} \fi
-      \mapset before {\string} {\seq{\i \the{half + wide / 2 + after}}}
-      \musicSpaceInk{half + wide / 2 + after}
+      \if {string not in taken} \mapset taken {\string} {\i} \fi
+      \musicFretsTake{i}{string}}
+    \for\string{\keys{\taken}}{\musicFretsNumber{string + 0}{\toks}}}}
+
+// The note at the place i has its string, and the fret for that.
+\newcommand{\musicFretsTake}[i: value, string: value]{
+  \set one = {msHeadsOf[i][1]}
+  \set fret = {one.pitch - msOpen[strings + 1 - string]}
+  \if {fret < 0} \musicUnderString{\the{msList[i]}}{\the{string}}{\the{msOpenNames[strings + 1 - string]}} \fi
+  \if {fret > 24} \musicOffNeck{\the{msList[i]}}{\the{fret}} \fi
+  \mapset one {string} {\string}
+  \mapset one {fret} {\fret}
+  \global\set msHeadsOf = {put(msHeadsOf, i, append(\seq{}, one))}
+  \if {not msStaff} \global\set msStepOf = {put(msStepOf, i, 2 * (strings - string) * musictabgap / g)} \fi
+  \global\mapset ftHad {\musicVoiceOf{i}} {\string}}
+
+// The number on a string in the column j, which the notes at the places in `toks` that have that string share. It is in parentheses if all of them go on.
+\newcommand{\musicFretsNumber}[string: value, toks]{
+  \set all = {\filter\t{\toks}{msHeadsOf[t][1].string = string}}
+  \set i = {all[1]}
+  \set one = {msHeadsOf[i][1]}
+  \set ends {0}
+  \set tied {1}
+  \set after {0}
+  \for\t{\all}{
+    \set ends = {max(ends, now + musicSounds(t))}
+    \if {msHeadsOf[t][1].tied = 0} \set tied {0} \fi
+    \if {not msStaff and msDurOf[t] = 1 and msDotOf[t] = 1} \set after = {0.35 * g + \glyphwidth{\musicfont}{\fs}{\cpAugDot}} \fi
+    \if {t != i}
+      \set other = {msHeadsOf[t][1]}
+      \mapset other {shown} {0}
+      \global\set msHeadsOf = {put(msHeadsOf, t, append(\seq{}, other))}
     \fi}
-  \set spI = {size(msList) + 1}
-  \musicFretsEnd}
+  \mapset one {tied} {\tied}
+  \setbox msFretBox \hbox{\musicWords{\musictabstyle}{\musicFretText{\one}}}
+  \set wide = {wd("msFretBox") / 1pt}
+  \mapset one {wide} {\wide}
+  \mapset one {after} {\after}
+  \global\set msHeadsOf = {put(msHeadsOf, i, append(\seq{}, one))}
+  // The number is in the middle under the head, and goes this far to either side of its left edge.
+  \set half = {musicHalf(i)}
+  \set spI {\i}
+  \if {string in ftLast}
+    \set from = {ftLast[string]}
+    \musicNeed{from[1]}{from[2] + 0.6 * g + wide / 2 - half}{0}
+  \fi
+  \if {bar > 0} \musicNeed{coTok[bar]}{reach + 0.25 * g + wide / 2 - half}{0} \fi
+  \global\mapset ftLast {\string} {\seq{\i \the{half + wide / 2 + after} \j}}
+  \global\mapset ftBusy {\string} {\ends}
+  \musicSpaceInk{half + wide / 2 + after - musicAside(i)}}
 
 // The barline at spI, or the end of the notes, is clear of the last number on every string since the barline before.
 \newcommand{\musicFretsEnd}{
-  \for\from{\values{\before}}{\if {from[1] > bar} \musicNeed{from[1]}{from[2] + 0.25 * g}{0} \fi}}
+  \for\from{\values{\ftLast}}{\if {from[3] > bar} \musicNeed{from[1]}{from[2] + 0.25 * g}{0} \fi}}
 
-// The string for a pitch that has none written: in the shape of the chord, or else with the lowest fret; `none` where every string is
-// over it.
+// The string for a pitch that has none written, of those that are not taken: in the shape of the chord, or else with the lowest fret, on a string that no
+// note sounds on, if there is one; `none` where there is no string that has the pitch.
 \newcommand{\musicStringOf}[pitch: value]{
   \set best {none}
-  \set open {-1000}
-  \for\at{\range{1}{\strings}}{
-    \if {size(shape) > 0}\if {shape[at] != "x"}\if {msOpen[at] + shape[at] = pitch} \set best = {strings + 1 - at} \fi\fi\fi}
-  \if {best = "none"}
-    \for\at{\range{1}{\strings}}{
-      \if {msOpen[at] <= pitch and msOpen[at] >= open}
-        \set open = {msOpen[at]}
-        \set best = {strings + 1 - at}
-      \fi}
-  \fi
+  \for\late{\seq{0 1}}{
+    \if {best = "none"}
+      \set open {-1000}
+      \set free {\seq{}}
+      \for\at{\range{1}{\strings}}{
+        \set string = {strings + 1 - at}
+        \set held {0}
+        \if {string in ftBusy}\if {ftBusy[string] > now + 0.0001} \set held {1} \fi\fi
+        \if {string not in taken and held <= late} \set free = {append(free, at)} \fi}
+      \if {size(shape) > 0}\for\at{\free}{
+        \if {shape[at] != "x"}\if {msOpen[at] + shape[at] = pitch} \set best = {strings + 1 - at} \fi\fi}\fi
+      \if {best = "none"}
+        \for\at{\free}{
+          \if {msOpen[at] <= pitch and msOpen[at] >= open}
+            \set open = {msOpen[at]}
+            \set best = {strings + 1 - at}
+          \fi}
+      \fi
+    \fi}
   \the{best}}
 
 // The number of a head, which is in parentheses where the note goes on and is not struck again.
@@ -2910,17 +3530,21 @@
   \set from {\seq{}}
   \for\s{\range{1}{\strings}}{\set from = {append(from, 0)}}
   \nofill \stroke{\msInk} \linethickness{0.1 * g} \linecap{butt}
-  \for\i{\range{\syS}{\syE}}{
-    \for\one{\the{msHeadsOf[i]}}{
-      \set x = {lead + msTokX[i] - msTokX[syS] + musicHeadWidth(msDurOf[i]) / 2}
-      \set gap = {one.wide / 2 + 0.25 * g}
-      \musicTabLine{one.string}{x - gap}
-      \set from = {put(from, one.string, x + gap + one.after)}}}
+  // The places of the numbers, from left to right.
+  \set ones {\seq{}}
+  \for\j{\range{\the{msColOf[syS]}}{\the{min(msColOf[syE], coN)}}}{
+    \for\i{\the{coToks[j]}}{
+      \for\one{\the{msHeadsOf[i]}}{
+        \if {one.shown = 1} \set ones = {append(ones, append(\seq{\the{lead + coX[j] - msTokX[syS] + musicHalf(i)}}, one))} \fi}}}
+  \for\at{\ones}{
+    \set one = {at[2]}
+    \set gap = {one.wide / 2 + 0.25 * g}
+    \musicTabLine{one.string}{at[1] - gap}
+    \set from = {put(from, one.string, at[1] + gap + one.after)}}
   \for\s{\range{1}{\strings}}{\musicTabLine{s}{msStaffEnd}}
-  \for\i{\range{\syS}{\syE}}{
-    \for\one{\the{msHeadsOf[i]}}{
-      \set x = {lead + msTokX[i] - msTokX[syS] + musicHeadWidth(msDurOf[i]) / 2}
-      \levelwords{x}{musicStringY(one.string)}{\color{\msInk}\musictabstyle}{\musicFretText{\one}}}}
+  \for\at{\ones}{
+    \set one = {at[2]}
+    \levelwords{at[1]}{musicStringY(one.string)}{\color{\msInk}\musictabstyle}{\musicFretText{\one}}}
   \musicTabSign
   \if {msStaff}
     \stroke{\msInk} \nofill \linethickness{0.19 * g}
@@ -2953,7 +3577,7 @@
   \set cpOver = {(msHeadHigh - msStaffTall) * g}
   \set cpEnd = {cpWide + musicchordgap - msFirstX}
   \for\i{\keys{\msTops}}{
-    \if {i <= msSysEnd[1] and msTokX[i] - msTops[i][3] * g < cpEnd} \set cpOver = {max(cpOver, (msTops[i][1] - msStaffTall) * g)} \fi}
+    \if {(i <= msSysEnd[1] or i > msMany and msTokX[i] <= msSysStop[1]) and msTokX[i] - msTops[i][3] * g < cpEnd} \set cpOver = {max(cpOver, (msTops[i][1] - msStaffTall) * g)} \fi}
   \for\k{\range{1}{\skN}}{
     \if {skTok[k] <= msSysEnd[1] and coX[skCol[k]] - musicstrumwidth < cpEnd} \set cpOver = {max(cpOver, stRise + skHigh)} \fi}
   \for\name{\msNames}{
@@ -3107,12 +3731,12 @@
   \musicParse{\tok}
   \musicTake{msTokI}
   \if {msLetter in "rs"}
-    \if {msLetter = "r"} \musicRest \fi
+    \if {msLetter = "r" and msTokI not in msMerged} \musicRest \fi
   \else
     \set step = {msStepOf[msTokI]}
     \set ny = {msBottom + step * g / 2}
     \set msNoteW {\musicHeadWidth{msDur}}
-    \if {msStaff} \musicHead \fi
+    \if {msStaff and msTokI not in msMerged} \musicHead \fi
     // The stem and any flag. A whole note has no stem at all, and one in a beam no flag, for the beam is drawn at the
     // end of its run. The stem goes the way it was planned.
     \set msStemUp = {msUpOf[msTokI]}
@@ -3126,25 +3750,26 @@
     //
     // The expression marks this note takes part in, each kept in globals that outlive the walk's recursion. First
     // this note's reference point, the head's centre, where a hairpin running up to it ends.
-    \global\set msNoteX = {msX + msHeadW / 2}
+    \if {msVoice = 1} \global\set msNoteX = {msX + msHeadW / 2} \fi
     // A tie opened by the note before closes here, from that note's right edge to this head's left; and this note
-    // opens one in turn if it carries the mark.
-    \if {msTiePending = 1} \musicDrawTie{\msTieXop}{\msTieY}{\msX}{\msTieSide} \fi
+    // opens one in turn if it carries the mark. Where a stem is on the side of the tie, this keeps as far from it as a slur does.
+    \set tieByStem = {msStaff and musicByStem(msTokI)}
+    \if {msTiePending = 1} \musicDrawTie{\msTieXop}{\msTieY}{\the{msX - (\if {tieByStem and msStemUp = 0}0.35\else 0\fi) * g}}{\msTieSide} \fi
     // In a tab alone the parentheses of the next number say it.
     \global\set msTiePending = {\if {msStaff}\the{msTie}\else 0\fi}
     \if {msTiePending = 1}
-      \global\set msTieXop = {msX + msNoteW}
+      \global\set msTieXop = {msX + msNoteW + (\if {tieByStem and msStemUp = 1}0.35\else 0\fi) * g}
       \global\set msTieY {\ny}
-      \global\set msTieSide = {1 - 2 * msStemUp}
+      \global\set msTieSide = {musicSide(msTokI)}
     \fi
     \if {msSlur = 1} \musicSlurNote \fi
     // A hairpin's left end is the first note after it opens.
-    \if {msHairArmed = 1}
+    \if {msHairArmed = 1 and msVoice = 1}
       \global\set msHairXst = {msX + msHeadW / 2}
       \global\set msHairArmed {0}
     \fi
     // A dynamic's letters start under the note it precedes.
-    \if {msDynArmed = 1}
+    \if {msDynArmed = 1 and msVoice = 1}
       \global\set dynX {\msX}
       \fill{\msInk} \nostroke
       \musicDynChars{\msDynStr}
@@ -3178,37 +3803,42 @@
 
 // An augmentation dot, drawn right of the head for a dotted note. A dot belongs in a space, so when the head
 // sits on a line (an even step) the dot is nudged up into the space above; in a space it stays on the line. A flag that
-// hangs from a stem going up comes down beside the head, and the dot then stands past it.
+// hangs from a stem going up comes down beside the head, and the dot then stands past it. Where a head of another voice is beside this one, it is past both. The dot of a lower voice
+// is in the space below a line.
 //
 // In a tab alone it is beside the stem, at the end that is next to the lines, and past a flag; that of a whole note is beside the number.
 \newcommand{\musicDot}{
   \if {msDot = 1 and not msStaff} \musicRowDot \fi
-  \if {msDot = 1 and msStaff}
+  \if {msDot = 1 and msStaff and msTokI not in msMerged}
     \fill{\msInk} \nostroke
     \set msDotY {\ny}
-    \if {step % 2 = 0} \set msDotY = {ny + g / 2} \fi
+    \if {step % 2 = 0} \set msDotY = {ny + (\if {msTokI > msMany}-1\else 1\fi) * g / 2} \fi
     \set msDotX = {msX + msNoteW + 0.35 * g}
     \if {msDur >= 8 and msBeam = 0 and msStemUp = 1}
       \set msDotFlag = {musicFlagUp[msDur]}
       \set msDotX = {msX + msHeadW + \glyphwidth{\musicfont}{\fs}{\msDotFlag} + 0.15 * g}
     \fi
+    \if {msTokI in msDotAt} \set msDotX = {max(msDotX, msX + msDotAt[msTokI] + 0.35 * g)} \fi
     \fontglyph[anchor=left]{\msDotX \msDotY}{\musicfont}{\fs}{\cpAugDot}
   \fi}
 
 \newcommand{\musicRowDot}{
   \fill{\msInk} \nostroke
-  \set rdX = {msX + msNoteW / 2 + 0.35 * g}
+  \set rdX = {msX + musicHalf(msTokI) + 0.35 * g}
   \set rdY {\ny}
-  \if {msDur = 1} \set rdX = {rdX + msHeadsOf[msTokI][1].wide / 2}
+  \if {msDur = 1} \set rdX = {rdX + musicNumberWide(msTokI) / 2}
   \else
     // Its edge is where the stem begins.
     \set rdY = {msBottom + musicRowAt(msStemUp, \glyphheight{\musicfont}{\fs}{\cpAugDot} / g) * g}
     \if {msDur >= 8 and msBeam = 0}
       \set rdFlag = {musicFlagUp[msDur] + 1 - msStemUp}
-      \set rdX = {msX + msNoteW / 2 + \glyphwidth{\musicfont}{\fs}{\rdFlag} + 0.15 * g}
+      \set rdX = {msX + musicHalf(msTokI) + \glyphwidth{\musicfont}{\fs}{\rdFlag} + 0.15 * g}
     \fi
   \fi
   \fontglyph[anchor=left]{\rdX \rdY}{\musicfont}{\fs}{\cpAugDot}}
+
+// How wide the number of the note at the place i is, which may be that of another voice too.
+\newcommand{\musicNumberWide}[i: value]{\the{maximum(\transform\t{\the{coToks[msColOf[i]]}}{\if {size(msHeadsOf[t]) = 0}0\else\the{\if {msHeadsOf[t][1].string = msHeadsOf[i][1].string}\the{msHeadsOf[t][1].wide}\else 0\fi}\fi})}}
 
 // The length of a down-stem for a note of duration dur, into msDownLen (points). A down-stem sits on the head's
 // left, and its flag curls back up on the head's side; on a plain-length stem the flag's tip would run into the
@@ -3236,7 +3866,7 @@
     \set msStemFoot = {ny + msStemAttach}
   \fi
   \if {not msStaff}
-    \set msStemX = {msX + msNoteW / 2}
+    \set msStemX = {msX + musicHalf(msTokI)}
     \set msStemFoot = {msBottom + musicRowAt(msStemUp, 0) * g}
   \fi
   \set msStemEnd {\msStemTop}
@@ -3298,7 +3928,7 @@
 
 // The middle of the stem of the note at the place n, in the system that is being drawn.
 \newcommand{\musicBeamX}[n: value]{
-  \the{syLead + msTokX[n] - msTokX[syS] + (\if {msStaff}\the{msStemIn + msUpOf[n] * (msHeadW - 2 * msStemIn)}\else\the{msHeadW / 2}\fi)}}
+  \the{syLead + msTokX[n] - msTokX[syS] + (\if {msStaff}\the{msStemIn + msUpOf[n] * (msHeadW - 2 * msStemIn)}\else\the{musicHalf(n)}\fi)}}
 
 // Ledger lines for a note that sits outside the staff: short rules on the even steps between the staff edge
 // and the note (step 0 is the bottom line, step 8 the top), centred on the head and overhanging it a little.
@@ -3323,11 +3953,16 @@
 \newcommand{\musicRestMiddle}[i: value]{
   \set before {0}
   \set after {0}
-  \for\j{\range{1}{\size{\msList}}}{
-    \if {msDurOf[j] > 0 or msTokReach[j] > 0}
-      \if {j < i} \set before {\j} \fi
-      \if {j > i and after = 0} \set after {\j} \fi
-    \fi}
+  \if {i > msMany}
+    // That of another voice has the barline among the notes.
+    \if {i in msLongRests} \set after = {msBarShut[msOtherOf[i].bar]} \fi
+  \else
+    \for\j{\range{1}{\msMany}}{
+      \if {msDurOf[j] > 0 or msTokReach[j] > 0}
+        \if {j < i} \set before {\j} \fi
+        \if {j > i and after = 0} \set after {\j} \fi
+      \fi}
+  \fi
   \set alone {false}
   \if {after > 0}\if {msTokReach[after] > 0} \set alone = {\if {before = 0}true\else\the{msTokReach[before] > 0}\fi} \fi\fi
   \if {alone}\the{(msTokX[after] - msTokX[i] - g - \glyphwidth{\musicfont}{\fs}{\rsCode}) / 2}\else 0\fi}
@@ -3335,15 +3970,17 @@
 // The glyph of a rest of this length. Outside a staff a whole and a half rest have a line of their own.
 \newcommand{\musicRestCode}[dur: value]{\the{\if {msStaff or dur > 2}\the{musicRests[dur]}\else\the{musicRowRests[dur]}\fi}}
 
-// A rest sized to its duration, stamped from the music font. A whole rest hangs under the second line from the
-// top, and all the others are drawn by the font about the middle line. Its dot is in the space above that line. In a tab alone it is in the row of the stems.
+// That of the rest at the place i, which another voice may have moved off the staff.
+\newcommand{\musicRestSign}[i: value]{
+  \the{\if {msStaff and msDurOf[i] <= 2 and not (0 <= musicRestY(i) <= 4)}\the{musicRowRests[msDurOf[i]]}\else\the{musicRestCode(msDurOf[i])}\fi}}
+
+// A rest sized to its duration, stamped from the music font at its height (musicRestY). Its dot is in the space above the line that it is on. One that is one with that of
+// the notes is not drawn again, unless it has a row of its own.
 \newcommand{\musicRest}{
   \fill{\msInk} \nostroke
-  \set rsY {\msMiddle}
-  \if {msDur = 1} \set rsY = {msBottom + 3 * g} \fi
-  \if {not msStaff} \set rsY = {msBottom + musicRowAt(msUpOf[msTokI], musicRowRest(msTokI)) * g} \fi
-  \set rsDotY = {\if {msStaff}\the{msMiddle + g / 2}\else\the{rsY + g / 2}\fi}
-  \set rsCode = {musicRestCode(msDur)}
+  \set rsY = {msBottom + musicRestY(msTokI) * g}
+  \set rsDotY = {rsY + (\if {msStaff and msDur = 1}-0.5\else 0.5\fi) * g}
+  \set rsCode = {musicRestSign(msTokI)}
   \if {msDur = 1} \set msX = {msX + musicRestMiddle(msTokI)} \fi
   \fontglyph[anchor=baseline]{\msX \rsY}{\musicfont}{\fs}{\rsCode}
   \set msNoteW {\glyphwidth{\musicfont}{\fs}{\rsCode}}
@@ -3359,6 +3996,7 @@
   \if {msAcc != "none"}
     \fill{\msInk} \nostroke
     \musicAccLeft{step}
+    \if {msTokI in msSignAt} \global\set msAccLeftV = {msSignAt[msTokI]} \fi
     \fontglyph[anchor=baseline]{(msX - msAccLeftV, ny)}{\musicfont}{\fs}{\msAccCp}
   \fi}
 
@@ -3366,22 +4004,24 @@
 // own width, read from the music font, then a quarter-space of white — and, for a note on a ledger line, the
 // ledger's overhang besides, since the sign stands clear of the ledger line rather than across it.
 \newcommand{\musicAccLeft}[st: value]{
-  \global\set msAccCp {\cpAccNatural}
-  \if {msAcc = "sharp"} \global\set msAccCp {\cpAccSharp} \fi
-  \if {msAcc = "flat"} \global\set msAccCp {\cpAccFlat} \fi
+  \global\set msAccCp = {musicSignCode(msAcc)}
   \set alW {\glyphwidth{\musicfont}{\fs}{\msAccCp}}
   \set alLed {0}
   \if {st <= -2} \set alLed {1} \fi
   \if {st >= 10} \set alLed {1} \fi
   \global\set msAccLeftV = {alW + 0.25 * g + alLed * 0.4 * g}}
 
+// The glyph of an accidental, sharp, flat or nat, and how wide it is.
+\newcommand{\musicSignCode}[acc]{\the{\if {acc = "sharp"}\the{cpAccSharp}\else\if {acc = "flat"}\the{cpAccFlat}\else\the{cpAccNatural}\fi\fi}}
+\newcommand{\musicSignWidth}[acc]{\set swCode = {musicSignCode(acc)}\glyphwidth{\musicfont}{\fs}{\swCode}}
+
 // ---- Articulations -------------------------------------------------------------
 // The articulations parsed off the note (staccato, tenuto, accent, marcato), each on the side away from the
-// stem: below an up-stem note, above a down-stem one. They stack outward from the head, in the places of musicArtPlan;
-// artK counts those that are drawn. A fermata is different: it is always over the note.
+// stem, below an up-stem note, above a down-stem one, or on that of its voice (musicSide). They stack outward from the head, in the places of musicArtPlan;
+// artK counts those that are drawn. A fermata is different: it is over the note, or under that of a lower voice.
 \newcommand{\musicArtic}{
   \fill{\msInk} \nostroke
-  \if {msStaff} \musicArtPlan{step}{msStemUp} \else \global\set apPlaces = {msMarksOf[msTokI]} \fi
+  \if {msStaff} \musicArtPlan{msTokI} \else \global\set apPlaces = {msMarksOf[msTokI]} \fi
   \global\set artK {0}
   \if {msArtStacc = 1} \musicArticGlyph{\cpStaccatoAbove}{\cpStaccatoBelow} \fi
   \if {msArtTen = 1} \musicArticGlyph{\cpTenutoAbove}{\cpTenutoBelow} \fi
@@ -3389,17 +4029,18 @@
   \if {msArtMarc = 1} \musicArticGlyph{\cpMarcatoAbove}{\cpMarcatoBelow} \fi
   \musicFermata}
 
-// Place the next articulation, choosing its above or below form from the stem direction. The glyph is centred over the head.
+// Place the next articulation, choosing its above or below form from the side that it is on. The glyph is centred over the head.
 \newcommand{\musicArticGlyph}[above, below]{
   \global\set artK = {artK + 1}
-  \fontglyph[anchor=center]{(msX + msNoteW / 2, msBottom + apPlaces[artK] * g)}{\musicfont}{\fs}{\if {msStemUp = 1}\below\else\above\fi}}
+  \fontglyph[anchor=center]{(msX + msNoteW / 2, msBottom + apPlaces[artK] * g)}{\musicfont}{\fs}{\if {musicSide(msTokI) < 0}\below\else\above\fi}}
 
 // A fermata, with its foot where it was planned to be (musicInkFermata), over the middle of the note or the rest.
 \newcommand{\musicFermata}{
   \if {msArtFerm = 1}
     \fill{\msInk} \nostroke
-    \set ferW {\glyphwidth{\musicfont}{\fs}{\cpFermataAbove}}
-    \fontglyph[anchor=baseline]{(msX + (msNoteW - ferW) / 2, msBottom + msFermOf[msTokI] * g)}{\musicfont}{\fs}{\cpFermataAbove}
+    \set ferCode = {\if {musicUnder(msTokI)}\the{cpFermataBelow}\else\the{cpFermataAbove}\fi}
+    \set ferW {\glyphwidth{\musicfont}{\fs}{\ferCode}}
+    \fontglyph[anchor=baseline]{(msX + (msNoteW - ferW) / 2, msBottom + msFermOf[msTokI] * g)}{\musicfont}{\fs}{\ferCode}
   \fi}
 
 // ---- Slurs and ties ------------------------------------------------------------
