@@ -332,7 +332,7 @@ staffOption()
     ("[tab, staff=false]{3r4}", "the rest '3r4' has a string, and no string sounds in a rest"),
     ("[tab, staff=false]{c,4}", "the note 'c,4' is lower than every string of the tuning"),
     ("[tab, staff=false]{[ c4 c8 ]}", "the note 'c4' in a beam has the length 4"),
-    ("[tab, staff=false]{g,&b4}", "the note 'g,&b4' has '&' in it, which means nothing there"),
+    ("[tab, staff=false]{g,xb4}", "the note 'g,xb4' has 'x' in it, which means nothing there"),
   ] do
     val failure = failureOf(s"\\score$source")
     assert(failure contains s"\\score: $said", s"$source: $failure")
