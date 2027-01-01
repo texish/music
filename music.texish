@@ -2752,7 +2752,8 @@
   \for\c{\tail{\dcLetters}}{\if {c not in musicDynGlyphs} \musicNoDynamic{\tok} \fi}}
 
 // The slur that opens at the place i. slpSide is 1 where it is over its notes, since one has a stem that goes down, or its voice is told apart as the upper one, else
-// -1, and 0 where there is no slur to draw: it has not two notes (slpN), or no end (slpOpen). In a tab alone it is over the numbers. Its arc (musicSlurFit) is kept
+// -1, and 0 where there is no slur to draw: it has not two notes (slpN), or no end (slpOpen). In a tab alone it is over the numbers, and is drawn only where all of them are on one string (slpString), as a hammer-on or a
+// pull-off is. Its arc (musicSlurFit) is kept
 // in slpArc, and slpEdge is how far its ink goes, in staff spaces from the bottom line. That is the edge of the one arc
 // from its first note to its last; but where a line ends among them the slur is cut there, and
 // then it is as far as any part of it could go.
@@ -2761,6 +2762,7 @@
   \global\set slpOpen {1}
   \global\set slpN {0}
   \global\set slpBar {0}
+  \global\set slpString {none}
   \set last {\msMany}
   \if {i > msMany} \set last = {msOthers[musicVoiceOf(i) - 1].to} \fi
   \for\j{\range{\i}{\last}}{
@@ -2770,7 +2772,7 @@
       \if {msDurOf[j] > 0 and msRestOf[j] = 0} \musicSlurPlanNote{\j} \fi
     \fi
   }
-  \if {slpN < 2 or slpOpen = 1} \global\set slpSide {0}
+  \if {slpN < 2 or slpOpen = 1 or slpString = "several"} \global\set slpSide {0}
   \else
     \global\set slpFrom = {msTokX[slpA] + musicSlurSide(slpA, 1)}
     \global\set slpTo = {msTokX[slpB] + musicSlurSide(slpB, 0)}
@@ -2800,6 +2802,10 @@
 // A note of the slur, of which slpA is the first and slpB the last.
 \newcommand{\musicSlurPlanNote}[j]{
   \if {slpN = 0} \global\set slpA {\j} \fi
+  \if {not msStaff}
+    \set string = {msHeadsOf[j][1].string}
+    \global\set slpString = {\if {slpN = 0 or slpString = string}\the{string}\else several\fi}
+  \fi
   \global\set slpN = {slpN + 1}
   \global\set slpB {\j}
   \if {slpA in msWayOf or j in msWayOf} \global\set slpSide = {\if {j > msMany}-1\else 1\fi}

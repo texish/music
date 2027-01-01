@@ -339,7 +339,8 @@ With a [bass](#a-second-voice) the stems, beams and rests of the notes are over 
 
 Slurs and marks are then past the stems of their row, and names, boxes and strums over the upper one.
 
-A slur is over its numbers. A tie is not drawn, for the parentheses of the next number say it. Accents and other marks are over the lines. Dynamics
+A slur is over its numbers, and is drawn only where all of them are on one string: there it is a hammer-on or a pull-off. Over several strings it would
+say only that the notes share a syllable, and is left out. A tie is not drawn, for the parentheses of the next number say it. Accents and other marks are over the lines. Dynamics
 and then words are under the row of the stems; names, boxes, strums and the capo are over the first string, and repeats are as in a staff. The time is printed,
 and the key is not, but it counts for the frets: `key=A` belongs there as it does over a staff.
 

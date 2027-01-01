@@ -174,6 +174,13 @@ pairRowMarks()
 private stampsWithin(height: real, ops: Vector[PictureOp]) -> bool =
   stamped(ops, accentAbove, accentBelow, fermataBelow).forall(s -> 2.0 < s.y < height - 2.0)
 
+@test("an accidental holds to the barline, and a repeat sign that ends an upbeat bar is one")
+pairSignsAtRepeats()
+  assertEq(
+    pairsOf(musicIn(raw"\score[tab, time=3/4]{+f4 :| f4 g4 a4 | g2 ||}")),
+    "4/4 4/3 3/0 3/2 3/0",
+  )
+
 @test("the words are between the staff and the tab, under the stems of the bass")
 pairWordsBetween()
   val drawn = paired("g2. | a2.", "g,2. | c2.", "tab, lyrics=one two, time=3/4")

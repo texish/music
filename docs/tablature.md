@@ -252,7 +252,9 @@ Notes of one pitch at one moment, in two voices, are one fret on one string.
   in the spaces on either side of the middle.
 - **A tied note** has its fret in parentheses, `(3)`: it goes on and is not struck again. This is the same under a staff, alone,
   and on a new line.
-- **A slur** is in tab alone, over the numbers, and not in a tab under a staff, which has it.
+- **A slur** is in tab alone, and not in a tab under a staff, which has it. It is drawn only where all its notes are on one string, whichever voice they are in: to a guitarist
+  a curve between two frets is a hammer-on or a pull-off. Over several strings it would say only that the notes share a syllable, so it is left out without a warning, and
+  takes no room. It is over the numbers, or where the stems are on its side, over those; the slurs of the bass are under its stems.
 
 From top to bottom a line of music has: the capo; chord names or boxes; strums; the staff; dynamics; words; the tab; the
 letters. With tab alone it is: the tab, the letters, dynamics, words.
