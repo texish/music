@@ -1,7 +1,7 @@
 # Tablature, pinches and more voices
 
-The design of what `\score` gets for fingerpicking on the guitar. Of [the pieces](#the-order-of-building) six are built: repeat signs, the tab staff, tab alone, the second voice, and the letters of the picking hand, which are version 1.4.0, and after it
-pinches with `&`. Besides them a tab can have [another part](#another-part-in-the-tab) than the staff. `inner` is still to come. The words "today" and "now" mean version 1.3.1, which has one voice on one staff.
+The design of what `\score` gets for fingerpicking on the guitar. All [pieces](#the-order-of-building) are built: repeat signs, the tab staff, tab alone, the second voice, and the letters of the picking hand, which are version 1.4.0, and after it
+pinches with `&` and the third voice, `inner`. Besides them a tab can have [another part](#another-part-in-the-tab) than the staff. The words "today" and "now" mean version 1.3.1, which has one voice on one staff.
 
 ## In short
 
@@ -119,12 +119,12 @@ A hymn that is sung while the guitar picks has a melody that is not played, and 
   tabnotes={r8 [ 3/0:8 2/3:8 1/3:8 ] r8 [ 3/0:8 2/3:8 1/3:8 ]}]{"G" g2 g4 a4}
 ```
 
-The notes of the score are then the staff and nothing else, and `tabnotes`, `bass` and `picking` the tab and nothing else. What was left open is decided as the page decides it for tab alone:
+The notes of the score are then the staff and nothing else, and `tabnotes`, `inner`, `bass` and `picking` the tab and nothing else. What was left open is decided as the page decides it for tab alone:
 
 - **The form.** The notes were to be written `tab={…}`, in the option that is the switch too. texish 0.0.9 has no option that is both: a switch takes `true` or `false`, and an option that is a text cannot be named alone, as `[tab]` is. So
   they have an option of their own. Where texish gets such an option, only the head of `\score` and the name in two messages change.
 - **The staff** is one voice with its usual stems, also where the tab has a bass. Slurs, ties and marks are as there is nothing under it.
-- **The rhythm** is at the tab: under it for one voice; with a bass the notes are over it, from end to end, and the bass under it.
+- **The rhythm** is at the tab: under it for one voice; with a bass or an inner voice the notes are over it, from end to end, and these under it.
 - **The moments** of both parts are one set of columns. So a number is in the middle under the note that is sung with it, and the distances go by the shortest note of either. The heads, dots and signs of one part are not in the way of the other, and
   need no room of it.
 - **Bars** are those of the notes: upbeat, repeats, double bars and the ends of lines. `tabnotes` are read as `bass` is, and get its warnings, with `the tab` for the name.
@@ -244,11 +244,6 @@ tune through them. With its stem up, the E on beat two of bar 3 would look like 
 
 Strings 3, 4 and 6 sound together, and no two voices want the same one. In bar 3 the E of the melody takes string 4 after the inner note has ended.
 
-**Until `inner` is there**, this piece cannot be written as it is meant. Today `music` has one voice and so neither piece 2 nor piece 3.
-With `bass` alone, the note on beat two can go into the bass: `bass={g,4 d2 | g,4 d2 | c4 e2 | g,2}`. That is a usual way to print it, and the
-hand does the same; but on paper the low note then ends at beat two, and the reader has to be told to let it ring. Nothing makes that change by
-itself: an `inner` that is not known is an error, as every unknown option is.
-
 More than three voices are not made.
 
 ## The pitch and the string
@@ -327,6 +322,11 @@ a flag, the bars of a beam, or a rest under a beam need it, so that they end on 
 A tie is not drawn: the parentheses say it. Articulations and fermatas are over the lines, and over a slur; between the lines they could be taken for part of a number. With more voices
 they are past the stems of their row, those of the lower voices under the tab.
 
+**`bass` and `inner` share the row under the tab.** What begins in both at one moment and is as long is one stem, one rest and one beam, as [on a staff](#several-voices-on-a-staff). If it is not as long, the stem or the rest of `inner`
+is to the right of that of the bass by the width of a head and a stem, as its head is there, or farther past a flag, a dot or a rest: on one another, a half note and a quarter would look like a quarter. The numbers stay over one another.
+A stem under a beam of the other voice ends a quarter of a space before the beam, for it would otherwise look like one of its own. Two notes that begin together have their marks once. A whole rest in a bar in
+which the other of the two has something stands at the beginning of the bar.
+
 ## How it fits into the package
 
 ### Places and moments
@@ -387,17 +387,21 @@ is now. So a melody stays on its line, and the first note of a score gets its ro
 - **Curves and marks.** Slurs, ties and marks of the notes are over them, those of the others under them. Marks are as far from the end of a stem as they are from the edge of a head, and
   a tie begins and ends beside a stem that is on its side, as a slur does.
 - **Rests** of the notes are two spaces up and those of the bass two down from where they are, and farther, by whole spaces, until they are clear of the
-  other voices by a quarter of a space. Those of `inner` are in the usual place, and clear the others in the same way. Rests of the same length that begin together are one, in the usual place.
+  other voices by a quarter of a space. Those of `inner` are in the usual place, or the fewest whole spaces from it at which they are clear of the heads and the stems of the others; that is under the bass where there is no room between, and never over the
+  notes, for there it would be read as a rest of theirs. Rests of the same length that begin together are one, in the usual place, or clear of what the third voice has. A rest of the notes and one of the bass are two if `inner` has something between them.
 - **Shared heads.** Two notes of one pitch are one head with two stems, if both heads are black, or both are those of half notes, and both or neither have a dot.
   Otherwise they are side by side, that of the notes on the left; so are two whole notes, which have no stems to show that they are two. `bass` and `inner` have stems on one side, and so share one only if their lengths are the same.
 - **Seconds** between the voices, and voices that cross: the head of the notes is on the left and the other on the right, so
   that the two stems are in line, one above the other. The notes stay in their place and the lower voice gives way. Where the voices cross, both stems are between the heads and go past one another,
   so the lower voice is a quarter of a space farther, and as much past a flag.
-- **`bass` and `inner` at one moment** with the same length are one stem with both heads. With different lengths the heads of `inner` go to the
-  right by the width of a head and a stem, so that each has its own stem.
+- **`bass` and `inner` at one moment** with the same length are one stem with both heads, which are placed as those of a pinch; their marks are those of one note. Under beams that is so if all notes of the one beam are on stems of
+  the other, and this is then the beam of both. With different lengths the heads of `inner` go to the
+  right by the width of a head and a stem, so that each has its own stem. A whole note of `inner` has none, and keeps its place unless it is a second from the bass or lower. A tie from a head that is moved is as long as from
+  another.
 - **Accidentals** of a moment are placed for all voices together, by the rule above. A sign that two have on one pitch is
   printed once.
-- **Dots** of the lower voices go to the space below for a head on a line.
+- **Dots** of the lower voices go to the space below for a head on a line. That of a bass with an inner note to its right is past the stem of this, and past its head if that is beside the dot.
+- **What is not solved**: a beam of `inner` over a bass that moves under it is crossed by the stems of the bass, for all of them go down.
 
 ### Two staves
 
@@ -443,7 +447,7 @@ Errors, where what is written cannot be set:
 | `c,4` | `\score: the note 'c,4' is lower than every string of the tuning` |
 | `3g&3b` | `\score: '3g&3b' has two notes on string 3, and a string sounds one at a time` |
 | `c,&…` of more notes than strings | `\score: there is no string left for a note of '…'; write the strings of the others, as in 6g,` |
-| `bass={\|}` | `\score: there are no notes in the bass` |
+| `bass={\|}` | `\score: there are no notes in the bass`; for `inner`, in these messages and the warnings, `the inner voice` |
 | `bass={3/2:2}` under `3/0:4` | `\score: '3/0:4' and '3/2:2' are both on string 3, and a string sounds one at a time` |
 | `bass={e,2}` under `f,2` | `\score: there is no string left for the note 'e,2'; write the strings of the others, as in 6g,` |
 | `g,2&b4` | `\score: 'g,2&b4' has a length within it; notes that are struck together have one, at the end` |

@@ -43,6 +43,7 @@ The words stand under their notes, syllable by syllable, and the chord names ove
 | `chordboxes` | a [chord box](#chord-boxes) in place of each chord name | `musicchordboxes` |
 | `strums` | a row of [strums](#strums) over the staff | none |
 | `bass` | a [second voice](#a-second-voice), the lowest | none |
+| `inner` | a [third voice](#a-third-voice), between the notes and the bass | none |
 | `picking` | the [letters of the picking hand](#the-letters-of-the-picking-hand) | none |
 | `tab` | a [tab staff](#tablature) under the staff | `false` |
 | `tabnotes` | the notes of a tab that are [not those of the score](#another-part-in-the-tab), as what a guitar picks under a song | none |
@@ -275,12 +276,37 @@ there alone.
   two rests of one length are one.
 - **The room** goes by the shortest note that sounds, in either voice. Under strums it goes by the time, as ever.
 
-An accidental holds in both voices as far as the end of its bar, for the frets of a [tab](#tablature). The signs are printed as they are written.
+An accidental holds in all voices as far as the end of its bar, for the frets of a [tab](#tablature). The signs are printed as they are written.
+
+### A third voice
+
+`inner` is a voice between the notes and the bass, for what sounds while both are held:
+
+```texish
+\score[key=G, time=3/4,
+  bass={g,2. | g,2. | c2. | g,2},
+  inner={s4 d4 s4 | s4 d4 s4 | s4 e4 s4},
+  lyrics={A -- maz -- ing _ grace, how sweet the sound}]{
+  d4 | "G" g2 ( [ b8 g8 ] ) | b2 a4 | "C" g2 e4 | "G" d2
+}
+```
+
+It is written as the bass is, and all that is said of the bass holds for it, with these differences:
+
+- **Its bars** may end before the notes do. Those that it lacks at the end are no mistake, as in the last bar above.
+- **Its stems** go down too, so that every stem that goes up is the melody.
+- **With the bass.** A note of each that begin together and are as long have one stem and, under beams, one beam. If they are not as long, the head of the inner voice is moved to the right, and each has its
+  own stem.
+- **Its rests** are in the usual place, or under the other voices where there is no room, and never over the melody. Where a rest would only be in the way, write `s`.
+
+Beams of its own that go over moving notes of the bass are crossed by their stems. There a pinch in one of the voices is often clearer.
+
+`inner` goes without `bass` as well. There are no more than three voices.
 
 ## Tablature
 
 `tab` puts a tab staff under the staff. It shows the strings and the frets of the same notes, which are written once, and of the
-[bass](#a-second-voice) with them. It can also have [another part](#another-part-in-the-tab) than the staff.
+[bass](#a-second-voice) and the [inner voice](#a-third-voice) with them. It can also have [another part](#another-part-in-the-tab) than the staff.
 
 ```texish
 \usepackage{music}
@@ -319,8 +345,8 @@ A string that is not written is, in this order:
    hand already holds, and it counts with `chordboxes=false` too;
 3. the string with the lowest fret.
 
-Notes that are struck together, in one voice or in the [bass](#a-second-voice) too, get their strings together. Each is on a string of its own, those that are written first and then the highest
-note first. A string on which a note of the other voice still sounds is taken only where there is no other, and that note then ends there. One pitch in both voices at one moment is one
+Notes that are struck together, in one voice or in the [others](#a-second-voice) too, get their strings together. Each is on a string of its own, those that are written first and then the highest
+note first. A string on which a note of another voice still sounds is taken only where there is no other, and that note then ends there. One pitch in two voices at one moment is one
 number. The same pitch on two strings is written with both, `1e'&2e'4`.
 
 **Before the first chord name of a score, as in an upbeat, the lowest fret counts.** So it does after a name without a shape.
@@ -369,6 +395,8 @@ With a [bass](#a-second-voice) the stems, beams and rests of the notes are over 
 }
 ```
 
+An [inner voice](#a-third-voice) is in the lower row, with the bass or without. What the two have at one moment is one stem if it is as long, and else that of the inner voice stands beside that of the bass.
+
 Slurs and marks are then past the stems of their row, and names, boxes and strums over the upper one.
 
 A slur is over its numbers, and is drawn only where all of them are on one string: there it is a hammer-on or a pull-off. Over several strings it would
@@ -395,8 +423,8 @@ and the key is not, but it counts for the frets: `key=A` belongs there as it doe
 ```
 
 - **The staff** has the notes of the score as one voice. Words, chord names or boxes, strums, dynamics and hairpins belong to them, and they say which barline is printed.
-- **The tab** has `tabnotes`, and [`bass`](#a-second-voice) and [`picking`](#the-letters-of-the-picking-hand) with them. It is set as [tab alone](#tab-alone), with its rhythm beside it: over and under the
-  lines if there is a bass, and under them if not. Rests, slurs and marks are there too.
+- **The tab** has `tabnotes`, and [`bass`](#a-second-voice), [`inner`](#a-third-voice) and [`picking`](#the-letters-of-the-picking-hand) with them. It is set as [tab alone](#tab-alone), with its rhythm beside it: over and under the
+  lines if there is a bass or an inner voice, and under them if not. Rests, slurs and marks are there too.
 - **Its bars** go under those of the notes as the bars of a bass do: from the first whole bar on, or from the upbeat if the first is as short, and with the same warnings. Lines are broken for both parts
   together.
 - **Strings** are written or [chosen](#the-string) as elsewhere. A chord that is named over the melody counts for what is picked under it. The key counts in both parts, and an accidental in its own alone.
@@ -414,7 +442,7 @@ and the key is not, but it counts for the frets: `key=A` belongs there as it doe
 }
 ```
 
-There is an entry for each moment at which a note begins, in the notes or in the [bass](#a-second-voice). So `pa` goes under `g,&b4` as it does under a `b4` with `g,4` in the bass:
+There is an entry for each moment at which a note begins, in the notes, in the [bass](#a-second-voice) or in the [inner voice](#a-third-voice). So `pa` goes under `g,&b4` as it does under a `b4` with `g,4` in the bass:
 
 | Written | What it is |
 |---|---|
@@ -422,7 +450,7 @@ There is an entry for each moment at which a note begins, in the notes or in the
 | `pa` | a pinch: a letter for each note that begins there, from the thickest string to the thinnest, which is on top |
 | `_` | a moment without letters |
 
-Rests, `s` and a note that is tied to the one before have no entry. One pitch in both voices is one note.
+Rests, `s` and a note that is tied to the one before have no entry. One pitch in two voices is one note.
 
 Bars are parted by `|`. **When the notes have more bars, the letters begin again**, as strums do, so one bar is enough for a pattern. **With `||` at the end they do not**:
 
@@ -619,7 +647,7 @@ A bass note whose string is not known. Write `5b4`, or give the chord a shape:
 \score: the bass note 'b4' needs its string, as in 5b4, or a chord with a \chordshape before it, whose lowest string it takes (line 1, column 1):
 ```
 
-A bar of the bass that is not as long, and bars that it has too few or too many of. For `tabnotes` the same is said of `the tab`:
+A bar of the bass that is not as long, and bars that it has too few or too many of. For `tabnotes` the same is said of `the tab`, and for `inner` of `the inner voice`, which may have too few:
 
 ```texish error
 \score[time=3/4, bass={g,2 | g,2.}]{g2. | a2. | b2. ||}
@@ -741,4 +769,4 @@ comparison/compare.zsh out new=$(which texish)
 
 ## What it does not do
 
-There is one staff with two voices at the most: no third voice, and no two staves joined for a piano. There are no triplets, no grace notes, no first and second endings of a repeat, and no change of key, time or clef within a score. It makes no sound.
+There is one staff with three voices at the most, and no two staves joined for a piano. There are no triplets, no grace notes, no first and second endings of a repeat, and no change of key, time or clef within a score. It makes no sound.
