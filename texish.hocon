@@ -1,6 +1,6 @@
 package {
   name = "music"
-  version = "1.5.0"
+  version = "1.5.1"
   license = "ISC"
   texish = "0.0.8"
   description = "Music in staff notation and tablature, with words, chord names or boxes, strums and up to three voices"

@@ -107,11 +107,116 @@ bassSamePlaces()
 bassDistances()
   val quarters = heads(voices("g'2 g'2 |", "c4 c4 c4 c4", "time=4/4")).map(_.x).distinct.sorted
   for step in steps(quarters) do assertNear(step, noteAdvance, 0.001)
-  // where the quarters are held over the beat, each part has its share
+  // and each time between two notes has the room of a note as long as it is
   val shared = heads(voices("g'4. g'8 |", "c4 c4")).map(_.x).distinct.sorted
   val even = heads(musicIn(raw"\score[time=none]{c4 c8 c8 |}")).map(_.x)
-  assertNear(shared(1) - shared(0), even(1) - even(0), 0.001)
-  assertNear(shared(2) - shared(1), (even(1) - even(0)) / 2.0, 0.001)
+  for (a, b) in steps(shared).zip(steps(even)) do assertNear(a, b, 0.001)
+
+// How far the notes of a score, in all voices, and its barlines are from one another.
+private rhythm(ops: Vector[PictureOp]) -> Vector[real] =
+  val notes = heads(ops).map(_.x).distinct.sorted
+  val bars = barlines(ops).map(_.from.0).filter(_ > notes.min)
+  steps((notes ++ bars).distinct.sorted)
+
+// The distances between the notes of one voice without accidentals.
+private aloneAs(notes: string) -> Vector[real] = rhythm(musicIn(s"\\score[time=none]{$notes}"))
+
+private assertRhythm(ops: Vector[PictureOp], notes: string) =
+  val found = rhythm(ops)
+  val wanted = aloneAs(notes)
+  assertEq(found.length, wanted.length)
+  for (a, b) in found.zip(wanted) do assertNear(a, b, 0.001)
+
+@test(
+  "where a voice begins while the others are held, the time before it and after it has its own room"
+)
+heldDistances()
+  val one = musicIn(raw"\score[time=3/4, bass={d2. |}, inner={s4 a4 s4}]{d'2. |}")
+  assertRhythm(one, "a4 a2 |")
+  val gaps = rhythm(one)
+  assert(1.0 < gaps(1) / gaps(0) < 2.0)
+  assertRhythm(
+    musicIn(raw"\score[time=3/4, bass={d2. |}, inner={s4 g4 s4}]{d'2 a4 |}"),
+    "a4 a4 a4 |",
+  )
+  assertRhythm(musicIn(raw"\score[time=3/4, bass={d2. |}, inner={s4 a2}]{d'2. |}"), "a4 a2 |")
+  assertRhythm(
+    musicIn(raw"\score[time=3/4, bass={d2. |}, inner={s4 a4 a4}]{d'2. |}"),
+    "a4 a4 a4 |",
+  )
+  // over an eighth that is alone in a bar, with the quarters after it
+  assertRhythm(
+    musicIn(raw"\score[time=4/4, bass={c1 |}, inner={s8 a8 a4 s2}]{d'1 |}"),
+    "a8 a8 a2. |",
+  )
+
+@test("the numbers of a tab have the same distances where voices are held")
+heldTabDistances()
+  val (held, plain) = (
+    raw"\score[tab, staff=false, time=3/4, bass={4/0:2. | 4/0:2. |}, inner={s4 3/2:4 s4 | s4 4/0:4 s4}]{2/3:2. | 2/0:2 3/2:4 |}",
+    raw"\score[tab, staff=false, time=3/4]{2/3:4 3/2:2 | 2/0:4 4/0:4 3/2:4 |}",
+  )
+  val found = steps(labelsIn(musicIn(held)).map(_.x).distinct.sorted)
+  val wanted = steps(labelsIn(musicIn(plain)).map(_.x).distinct.sorted)
+  assertEq(found.length, wanted.length)
+  for (a, b) in found.zip(wanted) do assertNear(a, b, 0.001)
+
+@test("a syncopation goes by the steps in which it is counted, all of them alike")
+syncopatedDistances()
+  val eighths = "a8 a8 a8 a8 a8 a8 a8 a8 |"
+  assertRhythm(voices("g'8 g'4 g'4 g'4 g'8 |", "c4 c4 c4 c4", "time=4/4"), eighths)
+  // also where a tie takes it over the barline, and where the eighth before it has no sign
+  assertRhythm(
+    voices("g'8 g'4 g'8- | g'8 g'4 g'8 |", "c4 c4 | c4 c4", "time=2/4"),
+    "a8 a8 a8 a8 | a8 a8 a8 a8 |",
+  )
+  val silent = heads(voices("g'4 g'4 g'4 g'4 |", "s8 c4 c4 c4 s8", "time=4/4"))
+    .map(_.x)
+    .distinct
+    .sorted
+  assertEq(silent.length, 7)
+  // the eighths are in the time without a sign alone, so a quarter is the measure, and an eighth has less in proportion
+  val step = silent(1) - silent(0)
+  assert(step > noteAdvance / 2.0)
+  for next in steps(silent) take 6 do assertNear(next, step, 0.001)
+
+@test("a cross rhythm leaves the notes of the faster voice even")
+crossDistances()
+  // the notes are far apart, so that no dot is in the way of a distance
+  val wide = raw"\set musicnote {60}"
+  placed(notes: string, bass: string, time: string) -> Vector[Stamp] =
+    heads(musicIn(wide + s"\\score[time=$time, bass={$bass}]{$notes}")).sortBy(_.x)
+  // two against three: the quarters are even, and the second note of the bass is in the middle of one
+  val three = placed("g'4 g'4 g'4 |", "c4. c4.", "3/4")
+  val lowest = three.map(_.y).min
+  val quarters = three.filter(_.y > lowest).map(_.x)
+  val dotted = three.filter(_.y == lowest).map(_.x)
+  for step in steps(quarters) do assertNear(step, 60.0, 0.001)
+  assertNear(dotted(1), (quarters(1) + quarters(2)) / 2.0, 0.001)
+  // three against four
+  val four = placed("g'2 g'2 g'2 |", "c4. c4. c4. c4.", "3/2")
+  val even = steps(four.filter(_.y == four.map(_.y).min).map(_.x))
+  assertEq(even.length, 3)
+  for step in even do assertNear(step, even(0), 0.001)
+  // a time that no voice counts has its share of a quarter, and not of the dotted quarter that is held there
+  val mixed = placed("g'4 g'2 |", "c4. c4.", "3/4").map(_.x).distinct.sorted
+  assertNear(mixed(2) - mixed(1), 30.0, 0.001)
+
+@test("voices that move together stand as one of them does alone")
+togetherDistances()
+  val notes = "g'4. g'8 a'4 g'4 | g'2. r4 | g'1 |"
+  val alone = heads(musicIn(s"\\score[time=4/4]{$notes}")).map(_.x)
+  val hymn = heads(voices(notes, "c4. c8 c4 c4 | c2. r4 | c1", "time=4/4")).map(_.x).distinct.sorted
+  assertEq(hymn, alone)
+  // half a bar held against eighths, in either voice
+  assertRhythm(voices("g'2 |", "c8 d8 e8 d8", "time=2/4"), "a8 a8 a8 a8 |")
+  assertRhythm(voices("g'8 a'8 b'8 a'8 |", "c2", "time=2/4"), "a8 a8 a8 a8 |")
+
+@test("under strums the time alone counts, whatever is held")
+heldUnderStrums()
+  val ops = musicIn(raw"\score[time=3/4, bass={d2. |}, inner={s4 a4 s4}, strums={d d d}]{d'2 a4 |}")
+  val places = heads(ops).map(_.x).distinct.sorted
+  assertNear(places(1) - places(0), places(2) - places(1), 0.001)
 
 @test("the accidentals of a moment are in columns, a sign of two voices on one pitch is there once, and it holds in both")
 bassSigns()

@@ -57,23 +57,28 @@ thirdVoiceStemWays()
   "the melody, the bass and a note between them stand as three voices do, on a staff and in the tab"
 )
 thirdVoiceGrace()
+  // all of it in one line
   for options in ["tab", "tab, staff=false"] do
     val source =
-      s"$voiceShapes\\score[$options, key=G, time=3/4, bass={$graceBass}, inner={$graceInner}]{$graceNotes}"
+      s"$voiceShapes\\set hsize {1000pt}\\score[$options, key=G, time=3/4, bass={$graceBass}, inner={$graceInner}]{$graceNotes}"
     assertEq(warningsOf(source), [])
     assertEq(
       pairsOf(musicIn(source)),
       "4/0 3/0+6/3 4/0 2/0 3/0 2/0+6/3 4/0 3/2 3/0+5/3 4/2 4/2 4/0+6/3",
     )
   // the beats of the bars are as far from one another as quarters are
-  val drawn = three(graceNotes, graceInner, graceBass, "key=G, time=3/4")
+  val drawn = three(
+    graceNotes,
+    graceInner,
+    graceBass,
+    "key=G, time=3/4",
+    raw"\set hsize {1000pt}",
+  )
   val places = heads(drawn).map(_.x).distinct.sorted
   assertNear(places(6) - places(5), places(5) - places(4), noteAdvance)
   // the order of the options says nothing
   assertEq(
-    musicIn(
-      s"\\score[bass={$graceBass}, inner={$graceInner}, key=G, time=3/4]{$graceNotes}"
-    ).toString,
+    musicIn(s"\\set hsize {1000pt}\\score[bass={$graceBass}, inner={$graceInner}, key=G, time=3/4]{$graceNotes}").toString,
     drawn.toString,
   )
 

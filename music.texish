@@ -1668,8 +1668,9 @@
 //     more than the list has;
 //   - coToks, the places of all the notes and rests that begin there, those of the notes first and then voice by voice;
 //   - coAt, its time from the beginning, as a part of a whole note;
-//   - coTime, how long it is from there to the next column; coNote, the shortest note that sounds from there to that, 0 for a barline and the
-//     end; and coPart, how much of this note falls there.
+//   - coTime, how long it is from there to the next column; coNote, the note whose room that time goes by, 0 for a barline and the end:
+//     the shortest that sounds from there to that, but where musicMomentsCut finds another; coLong, how long a note with this head has
+//     the room; and coPart, how much of this room falls there.
 //
 // msColOf has the column of a token, that of the next for a mark. A barline of another voice has that of the barline among the notes which ends the bar.
 //
@@ -1777,6 +1778,8 @@
   \global\set coTime {\seq{}}
   \global\set coNote {\seq{}}
   \global\set coPart {\seq{}}
+  \global\set coLong {\seq{}}
+  \set cut {false}
   // What sounds in each voice: its place, when it ends, and how long it lasts.
   \set sounds {\map{}}
   \for\j{\range{1}{\coN}}{
@@ -1798,12 +1801,82 @@
             \set note = {one[1]}
             \set long = {one[3]}
           \fi}
+        \if {abs(time - long) > 0.0001} \set cut {true} \fi
       \fi
       \set part = {time / long}
     \fi\fi
     \global\set coTime = {append(coTime, time)}
     \global\set coNote = {append(coNote, note)}
-    \global\set coPart = {append(coPart, part)}}}
+    \global\set coPart = {append(coPart, part)}
+    \global\set coLong = {append(coLong, \if {note > 0}\the{musicNoteLength(note)}\else 0\fi)}}
+  // Under strums the distances are in proportion to the time, and the strums cut the notes too.
+  \if {cut and skN = 0} \musicMomentsCut \fi}
+
+// The times between two columns that are not as long as the shortest note which sounds there, since another voice begins while it is held, or it ends
+// before the next column. Such a time has the room of a note as long as itself if the voices count in steps of that length: if it is no shorter than the shortest
+// note that sounds while this one does, or a whole number of times as long as any note, rest or time without a sign that hangs together with it.
+// Otherwise only a cross rhythm makes it, as two against three, and it has its share of the room of that shortest note, so that even notes stay even.
+//
+// Notes hang together from a column at which all voices begin anew to the next such one. Of these, cuNotes has {token from to long} for each note and
+// rest, and cuCols the columns to be settled.
+\newcommand{\musicMomentsCut}{
+  \global\set cuNotes {\seq{}}
+  \global\set cuCols {\seq{}}
+  \global\set cuSilent = {sort(\filter\e{\voEvents}{msRestOf[e[2]] = 2}, by: _[1])}
+  \global\set cuNext {1}
+  \set until {0}
+  \for\j{\range{1}{\coN}}{
+    \if {coNote[j] = 0 or coAt[j] > until - 0.0001} \musicCutSettle{coAt[j]} \fi
+    \if {coNote[j] > 0}
+      \for\t{\the{coToks[j]}}{
+        \set long = {musicSounds(t)}
+        \global\set cuNotes = {append(cuNotes, \seq{\t \the{coAt[j]} \the{coAt[j] + long} \long})}
+        \set until = {max(until, coAt[j] + long)}}
+      \if {abs(coPart[j] - 1) > 0.0001} \global\set cuCols = {append(cuCols, j)} \fi
+    \fi}}
+
+// Settles the columns in cuCols, whose notes end at the time `end`, and begins anew.
+\newcommand{\musicCutSettle}[end: value]{
+  \set lengths {\seq{}}
+  \if {size(cuCols) > 0} \for\one{\cuNotes}{\if {one[4] not in lengths} \set lengths = {append(lengths, one[4])} \fi} \fi
+  // Time without a sign of the other voices is no event, but it is counted.
+  \while {cuNext <= size(cuSilent) and cuSilent[min(cuNext, size(cuSilent))][1] < end - 0.0001}{
+    \set e = {cuSilent[cuNext]}
+    \if {size(cuCols) > 0}\if {e[1] > cuNotes[1][2] - 0.0001} \set lengths = {append(lengths, musicSounds(e[2]))} \fi\fi
+    \global\set cuNext = {cuNext + 1}}
+  \for\j{\cuCols}{
+    \set time = {coTime[j]}
+    \set from {0}
+    \set to {0}
+    \for\one{\cuNotes}{\if {one[1] = coNote[j]}
+      \set from = {one[2]}
+      \set to = {one[3]}
+    \fi}
+    \set note = {coNote[j]}
+    \set long = {to - from}
+    \for\one{\cuNotes}{\if {one[4] < long - 0.0001 and one[2] < to - 0.0001 and one[3] > from + 0.0001}
+      \set note = {one[1]}
+      \set long = {one[4]}
+    \fi}
+    \set counted = {time > long - 0.0001}
+    \for\one{\lengths}{\if {not counted}
+      \set times = {round(time / one)}
+      \if {times > 0 and abs(time - times * one) < 0.0001} \set counted {true} \fi
+    \fi}
+    \if {counted}
+      // The head that the next column has to be clear of is that of the shortest note which begins here.
+      \set note {0}
+      \for\t{\the{coToks[j]}}{\if {note = 0 or musicSounds(t) < musicSounds(max(note, 1)) - 0.0001} \set note {\t} \fi}
+      \if {note > 0} \global\set coNote = {put(coNote, j, note)} \fi
+      \global\set coPart = {put(coPart, j, 1)}
+      \global\set coLong = {put(coLong, j, time)}
+    \else
+      \global\set coNote = {put(coNote, j, note)}
+      \global\set coPart = {put(coPart, j, time / long)}
+      \global\set coLong = {put(coLong, j, musicNoteLength(note))}
+    \fi}
+  \global\set cuNotes {\seq{}}
+  \global\set cuCols {\seq{}}}
 
 // The number of the voice that the token at the place i is in, 1 for the notes.
 \newcommand{\musicVoiceOf}[i: value]{\if {i in msOtherOf}\the{msOtherOf[i].voice}\else 1\fi}
@@ -1832,7 +1905,7 @@
     \set ideal {0}
     \set least {0}
     \if {coNote[j] > 0}
-      \set ideal = {\if {skN > 0}\the{rate * 4 * coTime[j]}\else\the{coPart[j] * musicIdeal(coNote[j], musicNoteLength(coNote[j]))}\fi}
+      \set ideal = {\if {skN > 0}\the{rate * 4 * coTime[j]}\else\the{coPart[j] * musicIdeal(coNote[j], coLong[j])}\fi}
     \else \if {coTok[j] <= size(msList)}
       // The barline is a little farther from the note before it than another note would be.
       \set least = {msTokMin[coTok[j]]}
@@ -2908,9 +2981,8 @@
   \set most {0}
   \for\j{\range{1}{\coN}}{
     \if {coNote[j] > 0}
-      \set long = {musicNoteLength(coNote[j])}
-      \set far = {far + coPart[j] * musicIdeal(coNote[j], long)}
-      \set quarters = {quarters + 4 * coPart[j] * long}
+      \set far = {far + coPart[j] * musicIdeal(coNote[j], coLong[j])}
+      \set quarters = {quarters + 4 * coPart[j] * coLong[j]}
     \fi}
   \for\k{\range{1}{\skN}}{
     \if {k > 1}\if {skAt[k] > skAt[k - 1]}

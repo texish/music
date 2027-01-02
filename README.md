@@ -274,7 +274,10 @@ there alone.
 - **Where the two meet**, a pitch that both have is one head with two stems if the heads look the same, and two heads side by side if not. For a second, and for
   a bass that is higher than the note, the head of the bass is moved to the right. Of `g&b4` over `g,&g4` the g is one head with two stems. Accidentals are in columns, and the rests move out of the way;
   two rests of one length are one.
-- **The room** goes by the shortest note that sounds, in either voice. Under strums it goes by the time, as ever.
+- **The room** between two moments at which something begins, in whichever voice, is that of a note as long as the time between them. So where a dotted half is
+  held and another voice comes in on beat two, beat one has the room of a quarter and the rest of the bar that of a half note, and a syncopation goes in even steps. Only
+  where the voices cross, as two notes against three, a time that neither of them counts has its share of the shortest note there, and the
+  notes of the faster voice stay even. Under strums the room goes by the time, as ever.
 
 An accidental holds in all voices as far as the end of its bar, for the frets of a [tab](#tablature). The signs are printed as they are written.
 

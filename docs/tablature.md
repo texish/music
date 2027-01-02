@@ -345,11 +345,18 @@ column. Under strums there are columns without a token of the notes (`skTok`, `s
 
 ### The distances
 
-How far a column is from the next goes by the shortest note that sounds between them: it is the part of the `musicIdeal` of that
-note which falls there. So two quarters in the bass under a half note stand as far apart as quarters do. If the distance of the half note
-were divided, as it is for a strum now, they would be 0.7 as far apart, and crowded. With one voice the shortest note is the only one, and
-nothing changes. `s` counts as a note here. `musicShortest` finds the shortest note of a bar over all voices. Under strums the distances are in proportion to the
-time, as now.
+How far a column is from the next goes by the time between them: it is the `musicIdeal` of a note as long as that. So two quarters in the
+bass under a half note stand as far apart as quarters do, and where a dotted half is held and another voice has a quarter on beat two, beat one has
+the room of a quarter. The part of the held note's room that falls there would be less than that, as the room does not grow in proportion to the time, and what
+is left for the other beats would be too much.
+
+A cross rhythm is the exception. In two dotted quarters against three quarters the second dotted quarter begins in the middle of a quarter. With an
+eighth's room for each half, this quarter would be wider than the two others, though nobody counts eighths there. So a time that is shorter than the
+shortest note which sounds around it, and no whole number of times as long as any note, rest or `s` that hangs together with it, has its share of that
+shortest note. In a syncopation there is always an eighth, or an `s8`, that the voices are apart by, so its steps are even. `musicMomentsCut` does this,
+and only where a time is not as long as the shortest note that sounds in it: with one voice, and with voices that move together, there is no such time.
+
+`musicShortest` finds the shortest note of a bar over all voices. Under strums the distances are in proportion to the time, as now.
 
 `musicPlace`, `musicFill` and `musicBreakShare` know only columns, and stay. What the notes need of one another is given to them
 in `msNeeds`, with these additions:
@@ -418,7 +425,7 @@ and names, count from string 1.
 | `musicParse`, `musicParseRest`, `musicTokKind` | a string, `string/fret:length`, `&`, `s`; each part of a pinch is read by what reads a note now |
 | `musicSpacePlan`, `musicSpaceWalk`, `musicSpaceNote`, `musicSpaceAcc`, `musicSpaceMark` | once for each voice; they keep the heads |
 | `musicBarCount`, `musicBarCheck`, `musicSayAtBar` | for the other voices too, with their own message |
-| `musicColumns`, `musicIdeal`, `musicShortest` | columns from the moments |
+| `musicColumns`, `musicIdeal`, `musicShortest`, `musicMomentsCut` | columns from the moments |
 | `musicStrumPlace`, `musicStrumsOver`, `musicStrumRate`, `musicStrumRoom` | find the moment rather than the note |
 | `musicBreak`, `musicSystemPlace`, `musicSystemPicture`, `musicReach` | a range of places for each voice; the break before `\|:` |
 | `musicWalk`, `musicSystemClose`, `musicSystemOpen` | go through each voice; an open slur or tie is kept for each; the parts of `\|:` |
